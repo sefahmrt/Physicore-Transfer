@@ -1,39 +1,117 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody))]
 public class GrabbableObject : MonoBehaviour, IInteractable
 {
-    [Header("Grab Settings")]
-    [SerializeField] private string objectName = "Nesne";
+    [Header("Interaction Info")]
+    [Tooltip("Etkilesim arayuzunde gorunecek nesne adi.")]
+    [SerializeField] private string objectName = "Object";
+
+    [Header("Hold Distance Settings")]
+    [Tooltip("Tutulan noktanin kameradan hedef mesafesi.")]
     [SerializeField] private float holdDistance = 2.2f;
-    [SerializeField] private float minHoldDistance = 1.15f;
-    [SerializeField] private float followSpeed = 20f;
-    [SerializeField] private float throwForce = 14f;
+    [Tooltip("Tutulan noktanin kameraya yaklasabilecegi minimum mesafe.")]
+    [SerializeField] private float minHoldDistance = 1.1f;
+    [Tooltip("Engellere yaklasirken kullanilan kure taramasinin yaricapi.")]
+    [SerializeField] private float wallCastRadius = 0.25f;
+    [Tooltip("Duvar veya engele carptiginda aradaki guvenlik payi.")]
+    [SerializeField] private float wallClearanceOffset = 0.25f;
+    [Tooltip("Nesnenin alt kisminin zemine girmesini engelleyen yukseklik payi.")]
+    [SerializeField] private float groundClearanceOffset = 0.06f;
+    [Tooltip("Duvar ve zemin carpismalarinin kontrol edilecegi katmanlar.")]
+    [SerializeField] private LayerMask wallCollisionMask = ~0;
 
-    [Header("Collision & Wall Protection")]
-    [SerializeField] private LayerMask wallLayer;
-    [SerializeField] private float castRadius = 0.25f;
-    [SerializeField] private float wallOffset = 0.15f;
-    [SerializeField] private float maxBreakDistance = 3.5f;
-
-    [Header("Animation Feedback")]
-    [SerializeField] private Animator objectAnimator;
-    [SerializeField] private string heldBoolParameter = "IsHeld";
+    [Header("Physics Carry Settings")]
+    [Tooltip("Tutulan nesnenin hedef noktayi takip etme hizi ve kuvveti.")]
+    [SerializeField] private float followForce = 24f;
+    [Tooltip("Tutma aninda nesnenin hedef mesafeye yaklasma hizi (m/sn).")]
+    [SerializeField] private float holdDistanceAdjustSpeed = 12f;
+    [Tooltip("Tasima sirasinda nesneye uygulanabilecek maksimum dogrusal hiz (m/sn).")]
+    [SerializeField] private float maxFollowSpeed = 20f;
+    [Tooltip("Sol tik ile firlatma sirasinda uygulanan itme kuvveti.")]
+    [SerializeField] private float throwForce = 12f;
+    [Tooltip("Kameraya gore bagil rotasyonun yumusak takip hizi.")]
+    [SerializeField] private float rotationFollowSpeed = 20f;
+    [Tooltip("Sag tik ile dondurme sirasindaki maksimum acisal hiz (rad/sn).")]
+    [SerializeField] private float maxAngularSpeed = 16f;
+    [Tooltip("Tutma noktasindan uzak uclarin dondurme sirasindaki maksimum tegetsel hizi (m/sn).")]
+    [SerializeField] private float maxPivotTangentialSpeed = 18f;
+    [Tooltip("Sag tik basiliyken fare hareketiyle manuel dondurme hassasiyeti.")]
+    [SerializeField] private float manualRotateSpeed = 0.35f;
+    [Tooltip("Tutulan nokta ile hedef nokta arasindaki mesafe bu siniri asarsa tutus birakilir.")]
+    [SerializeField] private float maxBreakDistance = 5.5f;
+    [Tooltip("Mesafe siniri asildiktan sonra tutusun birakilmasi icin gereken sure (sn).")]
+    [SerializeField] private float breakGraceDuration = 0.15f;
 
     private Rigidbody objectRigidbody;
-    private Transform holderCamera;
-    private RigidbodyInterpolation defaultInterpolation;
-    private int heldParamHash;
+    private PropertyReceiver propertyReceiver;
+    private Transform cameraTransform;
+    private Collider[] ownColliders;
+    private readonly List<IgnoredCollisionPair> ignoredPlayerCollisionPairs = new List<IgnoredCollisionPair>();
+    private RaycastHit[] wallHitBuffer = new RaycastHit[16];
+    private RaycastHit[] groundHitBuffer = new RaycastHit[16];
+    private Quaternion relativeRotationToCamera;
+    private Vector3 localGrabOffset;
+    private Vector3 targetGrabWorldPoint;
+    private float grabFollowDistance;
+    private float breakTimer;
     private bool isHeld;
+    private bool wasKinematic;
+    private bool wasUsingGravity;
+    private float previousLinearDamping;
+    private float previousAngularDamping;
+    private float previousMaxAngularVelocity;
+    private CollisionDetectionMode previousCollisionMode;
+    private RigidbodyInterpolation previousInterpolation;
 
-    public string InteractionPrompt => isHeld ? $"{objectName}\nDrop [E]\nThrow [Left Click]" : $"{objectName}\nPick Up [E]";
+    private struct IgnoredCollisionPair
+    {
+        public Collider objectCollider;
+        public Collider playerCollider;
+    }
+
+    public bool IsHeld => isHeld;
     public bool IsLockedInteraction => isHeld;
+
+    public string InteractionPrompt
+    {
+        get
+        {
+            string propertyLine = GetColoredPropertyLine();
+            if (isHeld)
+            {
+                return LocalizationManager.Format("prompt_held_fmt", propertyLine, objectName);
+            }
+            return LocalizationManager.Format("prompt_grab_fmt", propertyLine, objectName);
+        }
+    }
 
     private void Awake()
     {
         objectRigidbody = GetComponent<Rigidbody>();
-        defaultInterpolation = objectRigidbody.interpolation;
-        heldParamHash = Animator.StringToHash(heldBoolParameter);
+        propertyReceiver = GetComponentInParent<PropertyReceiver>();
+        ownColliders = GetComponentsInChildren<Collider>();
+        ignoredPlayerCollisionPairs.Capacity = ownColliders.Length;
+    }
+
+    private string GetColoredPropertyLine()
+    {
+        if (propertyReceiver == null)
+        {
+            return string.Empty;
+        }
+
+        if (propertyReceiver.HasProperty && propertyReceiver.CurrentProperty != null)
+        {
+            PropertyDefinition prop = propertyReceiver.CurrentProperty;
+            string hexColor = ColorUtility.ToHtmlStringRGB(prop.propertyColor);
+            string propName = LocalizationManager.GetPropertyName(prop.propertyType, prop.displayName);
+            return $"<color=#{hexColor}>{propName}</color>";
+        }
+
+        return $"<color=#888888>{LocalizationManager.Get("prompt_empty")}</color>";
     }
 
     public void Interact(PlayerInteraction interactor)
@@ -42,42 +120,97 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         {
             Drop();
         }
-        else
+        else if (interactor != null)
         {
-            Camera cam = interactor.GetComponentInChildren<Camera>();
-            PickUp(cam.transform);
+            PickUpAtPoint(interactor.PlayerCameraTransform, objectRigidbody.worldCenterOfMass, interactor.PlayerCollider);
         }
     }
 
     public void SecondaryInteract(PlayerInteraction interactor)
     {
-        if (!isHeld || holderCamera == null)
+        if (!isHeld)
         {
             return;
         }
 
-        Vector3 throwDirection = holderCamera.forward;
-        Drop();
-        objectRigidbody.AddForce(throwDirection * throwForce, ForceMode.Impulse);
+        Vector3 throwDirection = cameraTransform != null
+            ? cameraTransform.forward
+            : (Camera.main != null ? Camera.main.transform.forward : transform.forward);
+
+        Throw(throwDirection);
     }
 
-    private void PickUp(Transform cameraTransform)
+    public void PickUpAtPoint(Transform targetCameraTransform, Vector3 worldGrabPoint)
     {
-        isHeld = true;
-        holderCamera = cameraTransform;
+        PickUpAtPoint(targetCameraTransform, worldGrabPoint, null);
+    }
 
-        objectRigidbody.useGravity = false;
-        objectRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
-        objectRigidbody.linearDamping = 10f;
-        objectRigidbody.angularDamping = 10f;
-
-        if (objectAnimator != null)
+    public void PickUpAtPoint(Transform targetCameraTransform, Vector3 worldGrabPoint, Collider playerCollider)
+    {
+        if (isHeld || targetCameraTransform == null)
         {
-            objectAnimator.SetBool(heldParamHash, true);
+            return;
         }
+
+        cameraTransform = targetCameraTransform;
+        wasKinematic = objectRigidbody.isKinematic;
+        wasUsingGravity = objectRigidbody.useGravity;
+        previousLinearDamping = objectRigidbody.linearDamping;
+        previousAngularDamping = objectRigidbody.angularDamping;
+        previousMaxAngularVelocity = objectRigidbody.maxAngularVelocity;
+        previousCollisionMode = objectRigidbody.collisionDetectionMode;
+        previousInterpolation = objectRigidbody.interpolation;
+
+        // Store the grab offset in rigidbody-local-rotation space using world meters so non-unit scales never invert or distort carry offsets.
+        localGrabOffset = Quaternion.Inverse(objectRigidbody.rotation) * (worldGrabPoint - objectRigidbody.position);
+        relativeRotationToCamera = Quaternion.Inverse(cameraTransform.rotation) * objectRigidbody.rotation;
+
+        grabFollowDistance = Mathf.Max(0.1f, Vector3.Distance(cameraTransform.position, worldGrabPoint));
+        targetGrabWorldPoint = worldGrabPoint;
+        breakTimer = 0f;
+
+        IgnorePlayerCollision(playerCollider);
+        isHeld = true;
+        objectRigidbody.isKinematic = false;
+        objectRigidbody.useGravity = false;
+        objectRigidbody.linearVelocity = Vector3.zero;
+        objectRigidbody.angularVelocity = Vector3.zero;
+        objectRigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        objectRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
+        objectRigidbody.linearDamping = 0f;
+        objectRigidbody.angularDamping = 0f;
+        objectRigidbody.maxAngularVelocity = Mathf.Max(previousMaxAngularVelocity, maxAngularSpeed);
+    }
+
+    public void AddManualRotation(Vector2 mouseDelta)
+    {
+        if (!isHeld || cameraTransform == null)
+        {
+            return;
+        }
+
+        Quaternion yaw = Quaternion.AngleAxis(-mouseDelta.x * manualRotateSpeed, Vector3.up);
+        Quaternion pitch = Quaternion.AngleAxis(mouseDelta.y * manualRotateSpeed, Vector3.right);
+        relativeRotationToCamera = (yaw * pitch * relativeRotationToCamera).normalized;
     }
 
     public void Drop()
+    {
+        ReleaseHold(clampResidualVelocity: true, resetVelocity: false);
+    }
+
+    public void Throw(Vector3 direction)
+    {
+        if (!isHeld)
+        {
+            return;
+        }
+
+        ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
+        objectRigidbody.AddForce(direction * throwForce, ForceMode.Impulse);
+    }
+
+    private void ReleaseHold(bool clampResidualVelocity, bool resetVelocity)
     {
         if (!isHeld)
         {
@@ -85,50 +218,439 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         }
 
         isHeld = false;
-        holderCamera = null;
+        cameraTransform = null;
+        localGrabOffset = Vector3.zero;
+        breakTimer = 0f;
 
-        objectRigidbody.useGravity = true;
-        objectRigidbody.interpolation = defaultInterpolation;
-        objectRigidbody.linearDamping = 0.05f;
-        objectRigidbody.angularDamping = 0.05f;
+        RestorePlayerCollisions();
+        objectRigidbody.useGravity = wasUsingGravity;
+        objectRigidbody.isKinematic = wasKinematic;
+        objectRigidbody.collisionDetectionMode = previousCollisionMode;
+        objectRigidbody.interpolation = previousInterpolation;
+        objectRigidbody.linearDamping = previousLinearDamping;
+        objectRigidbody.angularDamping = previousAngularDamping;
+        objectRigidbody.maxAngularVelocity = previousMaxAngularVelocity;
 
-        if (objectAnimator != null)
+        if (objectRigidbody.isKinematic)
         {
-            objectAnimator.SetBool(heldParamHash, false);
+            return;
         }
+
+        if (resetVelocity)
+        {
+            objectRigidbody.linearVelocity = Vector3.zero;
+            objectRigidbody.angularVelocity = Vector3.zero;
+        }
+        else if (clampResidualVelocity)
+        {
+            objectRigidbody.linearVelocity = Vector3.ClampMagnitude(objectRigidbody.linearVelocity, 2.5f);
+            objectRigidbody.angularVelocity = Vector3.ClampMagnitude(objectRigidbody.angularVelocity, 1.5f);
+        }
+    }
+
+    public Vector3 GetCurrentGrabWorldPoint()
+    {
+        return transform.position + transform.rotation * localGrabOffset;
+    }
+
+    private Vector3 GetPhysicsGrabWorldPoint()
+    {
+        return objectRigidbody.position + objectRigidbody.rotation * localGrabOffset;
+    }
+
+    private void UpdateTargetGrabPointFromAim(Quaternion targetRotation)
+    {
+        if (cameraTransform == null)
+        {
+            return;
+        }
+
+        Vector3 rayOrigin = cameraTransform.position;
+        Vector3 forwardDir = cameraTransform.forward.normalized;
+        float desiredDistance = grabFollowDistance;
+
+        int hitCount = RaycastWithGrowingBuffer(
+            rayOrigin,
+            forwardDir,
+            wallCastRadius,
+            desiredDistance,
+            wallCollisionMask,
+            ref wallHitBuffer
+        );
+        float closestHit = desiredDistance;
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hitCollider = wallHitBuffer[i].collider;
+            if (IsOwnCollider(hitCollider) || hitCollider.GetComponentInParent<FirstPersonController>() != null)
+            {
+                continue;
+            }
+
+            float safeDist = wallHitBuffer[i].distance - wallClearanceOffset;
+            if (safeDist < closestHit)
+            {
+                closestHit = Mathf.Max(0f, safeDist);
+            }
+        }
+
+        Vector3 desiredPoint = rayOrigin + forwardDir * closestHit;
+
+        float grabToBottomOffset = GetBottomOffsetFromGrabPoint(targetRotation);
+        float rayCheckLength = grabToBottomOffset + groundClearanceOffset + 0.35f;
+        Vector3 downOrigin = desiredPoint + Vector3.up * 0.1f;
+
+        int groundHitCount = RaycastWithGrowingBuffer(
+            downOrigin,
+            Vector3.down,
+            0f,
+            rayCheckLength + 0.1f,
+            wallCollisionMask,
+            ref groundHitBuffer
+        );
+        float highestGroundY = float.NegativeInfinity;
+
+        for (int i = 0; i < groundHitCount; i++)
+        {
+            Collider hitCollider = groundHitBuffer[i].collider;
+            if (IsOwnCollider(hitCollider) || hitCollider.GetComponentInParent<FirstPersonController>() != null)
+            {
+                continue;
+            }
+
+            if (groundHitBuffer[i].point.y > highestGroundY)
+            {
+                highestGroundY = groundHitBuffer[i].point.y;
+            }
+        }
+
+        if (highestGroundY > float.NegativeInfinity)
+        {
+            float minAllowedGrabY = highestGroundY + grabToBottomOffset + groundClearanceOffset;
+            if (desiredPoint.y < minAllowedGrabY)
+            {
+                desiredPoint.y = minAllowedGrabY;
+            }
+        }
+
+        targetGrabWorldPoint = desiredPoint;
+    }
+
+    private static int RaycastWithGrowingBuffer(
+        Vector3 origin,
+        Vector3 direction,
+        float radius,
+        float distance,
+        LayerMask layerMask,
+        ref RaycastHit[] hitBuffer)
+    {
+        int hitCount = CastNonAlloc(origin, direction, radius, distance, layerMask, hitBuffer);
+
+        while (hitCount == hitBuffer.Length)
+        {
+            Array.Resize(ref hitBuffer, hitBuffer.Length * 2);
+            hitCount = CastNonAlloc(origin, direction, radius, distance, layerMask, hitBuffer);
+        }
+
+        return hitCount;
+    }
+
+    private static int CastNonAlloc(
+        Vector3 origin,
+        Vector3 direction,
+        float radius,
+        float distance,
+        LayerMask layerMask,
+        RaycastHit[] hitBuffer)
+    {
+        return radius > 0f
+            ? Physics.SphereCastNonAlloc(
+                origin,
+                radius,
+                direction,
+                hitBuffer,
+                distance,
+                layerMask,
+                QueryTriggerInteraction.Ignore
+            )
+            : Physics.RaycastNonAlloc(
+                origin,
+                direction,
+                hitBuffer,
+                distance,
+                layerMask,
+                QueryTriggerInteraction.Ignore
+            );
+    }
+
+    private float GetBottomOffsetFromGrabPoint(Quaternion targetRotation)
+    {
+        Transform rbTransform = objectRigidbody.transform;
+        Quaternion invRbRot = Quaternion.Inverse(rbTransform.rotation);
+        float minY = float.PositiveInfinity;
+        bool hasCollider = false;
+
+        for (int i = 0; i < ownColliders.Length; i++)
+        {
+            Collider col = ownColliders[i];
+            if (col == null || col.isTrigger)
+            {
+                continue;
+            }
+
+            hasCollider = true;
+
+            if (col is BoxCollider box)
+            {
+                minY = Mathf.Min(minY, GetTransformedBoxMinY(box.transform, rbTransform, invRbRot, box.center, box.size, targetRotation));
+            }
+            else if (col is SphereCollider sphere)
+            {
+                Vector3 rbCenter = invRbRot * (sphere.transform.TransformPoint(sphere.center) - rbTransform.position);
+                Vector3 s = sphere.transform.lossyScale;
+                float worldRadius = sphere.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+                minY = Mathf.Min(minY, (targetRotation * rbCenter).y - worldRadius);
+            }
+            else if (col is CapsuleCollider capsule)
+            {
+                minY = Mathf.Min(minY, GetTransformedCapsuleMinY(capsule, rbTransform, invRbRot, targetRotation));
+            }
+            else if (col is MeshCollider meshCol && meshCol.sharedMesh != null)
+            {
+                Bounds meshBounds = meshCol.sharedMesh.bounds;
+                minY = Mathf.Min(minY, GetTransformedBoxMinY(meshCol.transform, rbTransform, invRbRot, meshBounds.center, meshBounds.size, targetRotation));
+            }
+            else
+            {
+                Bounds worldBounds = col.bounds;
+                Vector3 rbCenter = invRbRot * (worldBounds.center - rbTransform.position);
+                Vector3 half = worldBounds.extents;
+                Vector3 axisX = invRbRot * new Vector3(half.x, 0f, 0f);
+                Vector3 axisY = invRbRot * new Vector3(0f, half.y, 0f);
+                Vector3 axisZ = invRbRot * new Vector3(0f, 0f, half.z);
+                float centerY = (targetRotation * rbCenter).y;
+                float extentY =
+                    Mathf.Abs((targetRotation * axisX).y) +
+                    Mathf.Abs((targetRotation * axisY).y) +
+                    Mathf.Abs((targetRotation * axisZ).y);
+                minY = Mathf.Min(minY, centerY - extentY);
+            }
+        }
+
+        if (!hasCollider)
+        {
+            return 0.5f;
+        }
+
+        float grabY = (targetRotation * localGrabOffset).y;
+        return Mathf.Max(0.05f, grabY - minY);
+    }
+
+    private static float GetTransformedBoxMinY(
+        Transform colTransform,
+        Transform rbTransform,
+        Quaternion invRbRot,
+        Vector3 localCenter,
+        Vector3 localSize,
+        Quaternion targetRotation)
+    {
+        Vector3 rbCenter = invRbRot * (colTransform.TransformPoint(localCenter) - rbTransform.position);
+        Vector3 half = localSize * 0.5f;
+
+        Vector3 axisX = invRbRot * colTransform.TransformVector(new Vector3(half.x, 0f, 0f));
+        Vector3 axisY = invRbRot * colTransform.TransformVector(new Vector3(0f, half.y, 0f));
+        Vector3 axisZ = invRbRot * colTransform.TransformVector(new Vector3(0f, 0f, half.z));
+
+        float centerY = (targetRotation * rbCenter).y;
+        float extentY =
+            Mathf.Abs((targetRotation * axisX).y) +
+            Mathf.Abs((targetRotation * axisY).y) +
+            Mathf.Abs((targetRotation * axisZ).y);
+
+        return centerY - extentY;
+    }
+
+    private static float GetTransformedCapsuleMinY(
+        CapsuleCollider capsule,
+        Transform rbTransform,
+        Quaternion invRbRot,
+        Quaternion targetRotation)
+    {
+        Transform colTransform = capsule.transform;
+        Vector3 s = colTransform.lossyScale;
+        Vector3 localAxis;
+        float axisScale;
+        float radiusScale;
+
+        switch (capsule.direction)
+        {
+            case 0:
+                localAxis = Vector3.right;
+                axisScale = Mathf.Abs(s.x);
+                radiusScale = Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z));
+                break;
+            case 2:
+                localAxis = Vector3.forward;
+                axisScale = Mathf.Abs(s.z);
+                radiusScale = Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y));
+                break;
+            default:
+                localAxis = Vector3.up;
+                axisScale = Mathf.Abs(s.y);
+                radiusScale = Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+                break;
+        }
+
+        float worldRadius = capsule.radius * radiusScale;
+        float halfSegment = Mathf.Max(0f, capsule.height * 0.5f * axisScale - worldRadius);
+        Vector3 rbCenter = invRbRot * (colTransform.TransformPoint(capsule.center) - rbTransform.position);
+        Vector3 rbAxis = (invRbRot * colTransform.TransformDirection(localAxis)).normalized;
+
+        Vector3 endA = rbCenter + rbAxis * halfSegment;
+        Vector3 endB = rbCenter - rbAxis * halfSegment;
+        return Mathf.Min((targetRotation * endA).y, (targetRotation * endB).y) - worldRadius;
+    }
+
+    private bool IsOwnCollider(Collider col)
+    {
+        for (int i = 0; i < ownColliders.Length; i++)
+        {
+            if (ownColliders[i] == col)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void IgnorePlayerCollision(Collider playerCollider)
+    {
+        if (playerCollider == null || !playerCollider.enabled || !playerCollider.gameObject.activeInHierarchy)
+        {
+            return;
+        }
+
+        for (int i = 0; i < ownColliders.Length; i++)
+        {
+            Collider objectCollider = ownColliders[i];
+            if (objectCollider == null ||
+                !objectCollider.enabled ||
+                !objectCollider.gameObject.activeInHierarchy ||
+                Physics.GetIgnoreCollision(objectCollider, playerCollider))
+            {
+                continue;
+            }
+
+            Physics.IgnoreCollision(objectCollider, playerCollider, true);
+            ignoredPlayerCollisionPairs.Add(new IgnoredCollisionPair
+            {
+                objectCollider = objectCollider,
+                playerCollider = playerCollider
+            });
+        }
+    }
+
+    private void RestorePlayerCollisions()
+    {
+        for (int i = 0; i < ignoredPlayerCollisionPairs.Count; i++)
+        {
+            IgnoredCollisionPair pair = ignoredPlayerCollisionPairs[i];
+            if (pair.objectCollider != null &&
+                pair.objectCollider.gameObject.activeInHierarchy &&
+                pair.playerCollider != null &&
+                pair.playerCollider.gameObject.activeInHierarchy)
+            {
+                Physics.IgnoreCollision(pair.objectCollider, pair.playerCollider, false);
+            }
+        }
+
+        ignoredPlayerCollisionPairs.Clear();
     }
 
     private void FixedUpdate()
     {
-        if (!isHeld || holderCamera == null)
+        if (!isHeld || cameraTransform == null)
         {
             return;
         }
 
-        if (Physics.Linecast(holderCamera.position, objectRigidbody.worldCenterOfMass, wallLayer, QueryTriggerInteraction.Ignore))
+        float dt = Time.fixedDeltaTime;
+        if (dt <= 0f)
         {
-            Drop();
             return;
         }
 
-        float currentDistance = holdDistance;
-        Ray ray = new Ray(holderCamera.position, holderCamera.forward);
+        float targetHoldDistance = Mathf.Max(minHoldDistance, holdDistance);
+        grabFollowDistance = Mathf.MoveTowards(grabFollowDistance, targetHoldDistance, holdDistanceAdjustSpeed * dt);
 
-        if (Physics.SphereCast(ray, castRadius, out RaycastHit hit, holdDistance, wallLayer, QueryTriggerInteraction.Ignore))
+        Quaternion targetWorldRotation = (cameraTransform.rotation * relativeRotationToCamera).normalized;
+        UpdateTargetGrabPointFromAim(targetWorldRotation);
+
+        Vector3 currentGrabPoint = GetPhysicsGrabWorldPoint();
+        Vector3 grabError = targetGrabWorldPoint - currentGrabPoint;
+
+        if (grabError.magnitude > maxBreakDistance)
         {
-            currentDistance = Mathf.Max(minHoldDistance, hit.distance - wallOffset);
+            breakTimer += dt;
+            if (breakTimer >= breakGraceDuration)
+            {
+                ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
+                return;
+            }
+        }
+        else
+        {
+            breakTimer = 0f;
         }
 
-        Vector3 targetPosition = holderCamera.position + holderCamera.forward * currentDistance;
-        Vector3 direction = targetPosition - objectRigidbody.position;
-
-        if (direction.sqrMagnitude > maxBreakDistance * maxBreakDistance)
+        Quaternion currentRotation = objectRigidbody.rotation;
+        Quaternion deltaRotation = targetWorldRotation * Quaternion.Inverse(currentRotation);
+        if (deltaRotation.w < 0f)
         {
-            Drop();
-            return;
+            deltaRotation = new Quaternion(-deltaRotation.x, -deltaRotation.y, -deltaRotation.z, -deltaRotation.w);
         }
 
-        Vector3 desiredVelocity = direction * followSpeed;
-        objectRigidbody.linearVelocity = Vector3.Lerp(objectRigidbody.linearVelocity, desiredVelocity, Time.fixedDeltaTime * 25f);
+        deltaRotation.ToAngleAxis(out float angleDeg, out Vector3 rotationAxis);
+        bool hasRotationDelta = !float.IsNaN(rotationAxis.x) && rotationAxis.sqrMagnitude >= 0.000001f && angleDeg >= 0.001f;
+
+        Vector3 desiredAngularVelocity = Vector3.zero;
+        Quaternion predictedNextRotation = currentRotation;
+
+        if (hasRotationDelta)
+        {
+            rotationAxis.Normalize();
+            float leverArm = (localGrabOffset - objectRigidbody.centerOfMass).magnitude;
+            float effectiveMaxAngularSpeed = leverArm > 0.01f
+                ? Mathf.Min(maxAngularSpeed, maxPivotTangentialSpeed / leverArm)
+                : maxAngularSpeed;
+
+            float desiredAngleStepRad = angleDeg * Mathf.Deg2Rad * Mathf.Clamp01(rotationFollowSpeed * dt);
+            float stepAngleRad = Mathf.Min(desiredAngleStepRad, effectiveMaxAngularSpeed * dt);
+
+            desiredAngularVelocity = rotationAxis * (stepAngleRad / dt);
+            predictedNextRotation = (Quaternion.AngleAxis(stepAngleRad * Mathf.Rad2Deg, rotationAxis) * currentRotation).normalized;
+        }
+
+        Vector3 desiredFollowVelocity = Vector3.ClampMagnitude(grabError * followForce, maxFollowSpeed);
+        float maxNoOvershootSpeed = grabError.magnitude / dt;
+        if (desiredFollowVelocity.magnitude > maxNoOvershootSpeed)
+        {
+            desiredFollowVelocity = grabError / dt;
+        }
+
+        Vector3 desiredNextGrabPoint = currentGrabPoint + desiredFollowVelocity * dt;
+        Vector3 nextRootPosition = desiredNextGrabPoint - predictedNextRotation * localGrabOffset;
+
+        Vector3 currentCoM = objectRigidbody.position + currentRotation * objectRigidbody.centerOfMass;
+        Vector3 nextCoM = nextRootPosition + predictedNextRotation * objectRigidbody.centerOfMass;
+        Vector3 desiredLinearVelocity = (nextCoM - currentCoM) / dt;
+
+        objectRigidbody.angularVelocity = desiredAngularVelocity;
+        objectRigidbody.linearVelocity = desiredLinearVelocity;
+    }
+
+    private void OnDisable()
+    {
+        Drop();
     }
 }

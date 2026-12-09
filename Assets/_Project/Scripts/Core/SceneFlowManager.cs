@@ -1,0 +1,54 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class SceneFlowManager
+{
+    public const string MainMenuScene = "MainMenu";
+    public const string Level1Scene = "Level1";
+    public const string Level2Scene = "Level2";
+    public const string Level3Scene = "Level3";
+    public const string TestScene = "TestScene";
+
+    public static void LoadScene(string sceneName)
+    {
+        if (string.IsNullOrEmpty(sceneName))
+        {
+            return;
+        }
+
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(sceneName);
+    }
+
+    public static void LoadMainMenu()
+    {
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        SceneManager.LoadScene(MainMenuScene);
+    }
+
+    public static void RestartCurrentScene()
+    {
+        Time.timeScale = 1f;
+        Scene activeScene = SceneManager.GetActiveScene();
+        if (!string.IsNullOrEmpty(activeScene.name))
+        {
+            SceneManager.LoadScene(activeScene.name);
+        }
+        else
+        {
+            SceneManager.LoadScene(activeScene.buildIndex);
+        }
+    }
+
+    public static void QuitGame()
+    {
+        Time.timeScale = 1f;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+}

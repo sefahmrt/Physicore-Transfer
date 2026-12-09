@@ -2,6 +2,7 @@ using UnityEngine;
 
 public class InteractableOutline : MonoBehaviour
 {
+    [Tooltip("Nesneye bakildiginda aktif edilecek dis cizgi (outline) objesi.")]
     [SerializeField] private GameObject outlineObject;
 
     private void Awake()

@@ -5,40 +5,257 @@ using UnityEngine.InputSystem;
 public class FirstPersonController : MonoBehaviour
 {
     [Header("Movement Settings")]
+    [Tooltip("Oyuncunun normal yurume hizi.")]
     [SerializeField] private float walkSpeed = 5f;
+    [Tooltip("Shift tusuna basiliyken kosma hizi.")]
     [SerializeField] private float sprintSpeed = 8f;
+    [Tooltip("Hedef hiza ulasma ve durma ivmesi.")]
     [SerializeField] private float acceleration = 14f;
+    [Tooltip("Ziplama yuksekligi (metre).")]
     [SerializeField] private float jumpHeight = 1.2f;
+    [Tooltip("Oyuncuya uygulanan yercekimi ivmesi.")]
     [SerializeField] private float gravity = -20f;
+    [Tooltip("Zemin kontrolunun yapilacagi katman maskesi.")]
+    [SerializeField] private LayerMask groundLayer;
 
     [Header("Look Settings")]
+    [Tooltip("Dikey bakis acisinin uygulanacagi kamera tasiyici objesi.")]
     [SerializeField] private Transform cameraHolder;
+    [Tooltip("Fare ile kamera dondurme hassasiyeti.")]
     [SerializeField] private float mouseSensitivity = 0.15f;
+    [Tooltip("Dikey fare eksenini ters cevir.")]
+    [SerializeField] private bool invertY;
+    [Tooltip("Yukari ve asagi bakilabilecek maksimum aci siniri.")]
     [SerializeField] private float maxLookAngle = 85f;
+
+    [Header("Speed & FOV Feel")]
+    [Tooltip("Gorus acisi (FOV) efektlerinin uygulanacagi oyuncu kamerasi.")]
+    [SerializeField] private Camera playerCamera;
+    [Tooltip("Normal yurume sirasindaki kamera gorus acisi (FOV).")]
+    [SerializeField] private float normalFov = 60f;
+    [Tooltip("Kosma (Sprint) sirasindaki kamera gorus acisi.")]
+    [SerializeField] private float sprintFov = 68f;
+    [Tooltip("Speed Boost etkisindeyken ulasilan maksimum gorus acisi.")]
+    [SerializeField] private float boostFov = 76f;
+    [Tooltip("FOV degisimlerinin yumusak gecis hizi.")]
+    [SerializeField] private float fovTransitionSpeed = 10f;
+    [Tooltip("Silah atisi gibi anlik FOV darbelerinin normale donme hizi.")]
+    [SerializeField] private float fovImpulseRecoverySpeed = 14f;
+    [Tooltip("Havadayken kazanilan hiz artisinin azalma orani.")]
+    [SerializeField] private float airBoostDecayRate = 0.45f;
+    [Tooltip("Yerdeyken kazanilan hiz artisinin normale donme hizi.")]
+    [SerializeField] private float groundBoostDecayRate = 3.5f;
+
+    [Header("Speed Boost Launch & Glide")]
+    [Tooltip("Speed Boost rampa firlatmasinin tetiklenmesi icin gereken minimum yerden yukseklik.")]
+    [SerializeField] private float minBoostLaunchHeight = 0.65f;
+    [Tooltip("Hizli suzulme sirasinda yercekiminin ne oranda azaltilacagi.")]
+    [SerializeField] private float boostAirGravityMultiplier = 0.45f;
+    [Tooltip("Rampadan ayrilirken uygulanacak ekstra yukari firlatma katsayisi.")]
+    [SerializeField] private float rampLaunchUpwardBoost = 0.35f;
+
+    [Header("Jump Pad Settings")]
+    [Tooltip("Jump Pad uzerinde ard arda ziplamalarda sekme gucunun korunma orani.")]
+    [SerializeField] private float bounceDamping = 0.65f;
+    [Tooltip("Sekmenin devam etmesi icin gereken minimum dikey hiz.")]
+    [SerializeField] private float minBounceVelocity = 2.5f;
+
+    [Header("Water Feel")]
+    [Tooltip("Suya daldiktan hemen sonra dikey hizin hedef hiza yaklasma hizi. Dusuk deger daha uzun dalis demektir.")]
+    [SerializeField] private float plungeResponse = 2.4f;
+    [Tooltip("Dalis bittikten sonra dikey hizin hedef hiza yaklasma hizi.")]
+    [SerializeField] private float swimVerticalResponse = 5f;
+    [Tooltip("Dalis yanitindan normal yuzme yanitina gecis suresi (sn).")]
+    [SerializeField] private float plungeBlendTime = 0.6f;
+    [Tooltip("Yuzme hattinin altindaki derinlik basina yukari suzulme hizi katsayisi (1/sn).")]
+    [SerializeField] private float idleRiseGain = 2.2f;
+    [Tooltip("Bosta dururken kaldirmayla yukari suzulme hizi siniri (m/sn).")]
+    [SerializeField] private float idleRiseSpeed = 2.2f;
+    [Tooltip("Yuzme hattinin ustundeyken batma hizi siniri (m/sn).")]
+    [SerializeField] private float idleSinkSpeed = 1.6f;
+    [Tooltip("Yuzeyde bosta beklerken hafif inip kalkma hizi genligi (m/sn).")]
+    [SerializeField] private float idleBobSpeed = 0.07f;
+    [Tooltip("Suda yatay hiz yuzme hizini astiginda yavaslama ivmesi (m/sn^2).")]
+    [SerializeField] private float horizontalWaterBrake = 24f;
+    [Tooltip("Sudan cikis atlayisi icin kafanin yuzeyin en fazla ne kadar altinda olabilecegi (metre).")]
+    [SerializeField] private float vaultHeadDepth = 0.4f;
+    [Tooltip("Suya girdikten sonra cikis atlayisinin acilmasi icin gereken minimum yuzme suresi (sn).")]
+    [SerializeField] private float vaultMinSwimTime = 0.2f;
+    [Tooltip("Cikis atlayisinda hareket yonunde saglanan minimum yatay hizin yurume hizina orani.")]
+    [SerializeField] private float vaultForwardFactor = 0.9f;
+    [Tooltip("Cikis atlayisindan sonra tekrar yuzme moduna girilmesini engelleyen sure (sn).")]
+    [SerializeField] private float waterExitGraceDuration = 0.4f;
+    [Tooltip("Kamera suyun altindayken FOV carpani.")]
+    [SerializeField] private float underwaterFovScale = 0.94f;
+    [Tooltip("Su alti kamera efektlerinin acilip kapanma hizi.")]
+    [SerializeField] private float underwaterBlendSpeed = 4f;
+    [Tooltip("Su altinda kameranin yavas salinim acisi (derece).")]
+    [SerializeField] private float underwaterSwayAngle = 0.6f;
+    [Tooltip("Su altinda yana hareket ederken kameranin yatma acisi (derece).")]
+    [SerializeField] private float underwaterStrafeRoll = 1.4f;
+    [Tooltip("Yuzeyde bosta dururken suyun karakteri kaldirip indirme salinim genligi (m/sn).")]
+    [SerializeField] private float idleFloatWaveAmplitude = 0.24f;
+    [Tooltip("Yuzeyde bosta dururken suyun kaldirma dalgasi hizi (rad/sn).")]
+    [SerializeField] private float idleFloatWaveFrequency = 2.1f;
 
     private CharacterController characterController;
     private Vector3 currentHorizontalVelocity;
     private Vector3 verticalVelocity;
     private float verticalRotation;
     private bool isCursorLocked = true;
+    private bool isLookLocked;
+    private bool isSprinting;
+    private bool sprintToggleActive;
+    private Vector3 defaultCameraLocalPos;
+    private float headBobTimer;
+    private bool dynamicFovEnabled = true;
+    private bool headBobEnabled = true;
+    private int sprintModeIndex;
+
+    private float surfaceSpeedMultiplier = 1f;
+    private float maxRecordedBoostMultiplier = 2.5f;
+    private float surfaceAccelerationMultiplier = 1f;
+    private float surfaceEffectTimer;
+    private float peakFallSpeed;
+    private float fovImpulseOffset;
+
+    private bool wasOnSpeedBoost;
+    private Vector3 lastBoostSurfaceNormal = Vector3.up;
+    private bool isBoostGliding;
+    private float lastBoostSlopeFactor;
+
+    private PropertyReceiver activeJumpPad;
+    private float jumpPadBounceMultiplier = 1f;
+    private float jumpPadCooldownTimer;
+
+    private bool waterContact;
+    private bool wasSwimming;
+    private bool hasWaterSurface;
+    private float waterSurfaceY;
+    private float waterExitGraceTimer;
+    private float waterEntryTimer;
+    private float waterCameraBlend;
+    private float smoothedStrafeRoll;
+    private bool waterSwayApplied;
+    private PropertyDefinition activeWaterProperty;
+
+    public bool IsLookLocked
+    {
+        get => isLookLocked;
+        set => isLookLocked = value;
+    }
+
+    public bool AllowEscapeCursorToggle { get; set; } = true;
+
+    public Vector3 CurrentVelocity => currentHorizontalVelocity + verticalVelocity;
+
+    public bool IsSwimming => IsSwimmingNow();
+
+    private bool IsSwimmingNow()
+    {
+        return waterContact && activeWaterProperty != null && waterExitGraceTimer <= 0f;
+    }
 
     private void Awake()
     {
         characterController = GetComponent<CharacterController>();
+        if (playerCamera == null && cameraHolder != null)
+        {
+            playerCamera = cameraHolder.GetComponentInChildren<Camera>();
+        }
+        if (cameraHolder != null)
+        {
+            defaultCameraLocalPos = cameraHolder.localPosition;
+        }
         SetCursorLock(true);
+        ApplyControlsSettings();
+    }
+
+    private void OnEnable()
+    {
+        SettingsManager.OnControlsSettingsChanged += ApplyControlsSettings;
+        ApplyControlsSettings();
+    }
+
+    private void OnDisable()
+    {
+        SettingsManager.OnControlsSettingsChanged -= ApplyControlsSettings;
+    }
+
+    private void ApplyControlsSettings()
+    {
+        SettingsManager.EnsureInitialized();
+        mouseSensitivity = SettingsManager.MouseSensitivity;
+        invertY = SettingsManager.InvertY;
+        normalFov = SettingsManager.BaseFov;
+        dynamicFovEnabled = SettingsManager.DynamicFovEnabled;
+        sprintModeIndex = SettingsManager.SprintModeIndex;
+        headBobEnabled = SettingsManager.HeadBobEnabled;
     }
 
     private void Update()
     {
-        HandleCursorToggle();
+        if (AllowEscapeCursorToggle)
+        {
+            HandleCursorToggle();
+        }
 
-        if (!isCursorLocked)
+        if (Time.timeScale <= 0f || !isCursorLocked)
         {
             return;
         }
 
-        HandleLook();
+        if (!isLookLocked)
+        {
+            HandleLook();
+        }
+
         HandleMovement();
+        UpdateWaterCameraBlend();
+        HandleFovFeedback();
+        HandleWaterCameraSway();
+    }
+
+    public void TeleportTo(Vector3 worldPosition, Quaternion worldRotation)
+    {
+        bool wasEnabled = characterController != null && characterController.enabled;
+        if (characterController != null)
+        {
+            characterController.enabled = false;
+        }
+
+        transform.SetPositionAndRotation(worldPosition, worldRotation);
+        currentHorizontalVelocity = Vector3.zero;
+        verticalVelocity = Vector3.zero;
+        peakFallSpeed = 0f;
+        surfaceSpeedMultiplier = 1f;
+        surfaceAccelerationMultiplier = 1f;
+        surfaceEffectTimer = 0f;
+        wasOnSpeedBoost = false;
+        isBoostGliding = false;
+        activeJumpPad = null;
+        jumpPadBounceMultiplier = 1f;
+        jumpPadCooldownTimer = 0f;
+        verticalRotation = 0f;
+        waterExitGraceTimer = 0f;
+        waterCameraBlend = 0f;
+        smoothedStrafeRoll = 0f;
+        waterSwayApplied = false;
+
+        if (cameraHolder != null)
+        {
+            cameraHolder.localRotation = Quaternion.identity;
+        }
+
+        if (characterController != null)
+        {
+            characterController.enabled = wasEnabled;
+        }
+    }
+
+    public void AddFovImpulse(float amount)
+    {
+        fovImpulseOffset = amount;
     }
 
     private void HandleLook()
@@ -53,7 +270,8 @@ public class FirstPersonController : MonoBehaviour
         float horizontalLook = mouseDelta.x * mouseSensitivity;
         transform.Rotate(Vector3.up * horizontalLook);
 
-        verticalRotation -= mouseDelta.y * mouseSensitivity;
+        float verticalInput = invertY ? -mouseDelta.y : mouseDelta.y;
+        verticalRotation -= verticalInput * mouseSensitivity;
         verticalRotation = Mathf.Clamp(verticalRotation, -maxLookAngle, maxLookAngle);
         cameraHolder.localRotation = Quaternion.Euler(verticalRotation, 0f, 0f);
     }
@@ -65,37 +283,495 @@ public class FirstPersonController : MonoBehaviour
             return;
         }
 
+        float dt = Time.deltaTime;
+
+        if (jumpPadCooldownTimer > 0f)
+        {
+            jumpPadCooldownTimer -= dt;
+        }
+
+        if (waterExitGraceTimer > 0f)
+        {
+            waterExitGraceTimer -= dt;
+        }
+
+        if (!characterController.isGrounded && verticalVelocity.y < 0f)
+        {
+            peakFallSpeed = Mathf.Max(peakFallSpeed, -verticalVelocity.y);
+        }
+
+        if (surfaceEffectTimer > 0f)
+        {
+            surfaceEffectTimer -= dt;
+        }
+        else
+        {
+            wasOnSpeedBoost = false;
+            surfaceAccelerationMultiplier = Mathf.Lerp(surfaceAccelerationMultiplier, 1f, 8f * dt);
+
+            if (surfaceSpeedMultiplier > 1f)
+            {
+                float decayRate = characterController.isGrounded ? groundBoostDecayRate : airBoostDecayRate;
+                surfaceSpeedMultiplier = Mathf.MoveTowards(surfaceSpeedMultiplier, 1f, decayRate * dt);
+            }
+        }
+
         Vector2 inputVector = Vector2.zero;
-        if (Keyboard.current.wKey.isPressed) inputVector.y += 1f;
-        if (Keyboard.current.sKey.isPressed) inputVector.y -= 1f;
-        if (Keyboard.current.dKey.isPressed) inputVector.x += 1f;
-        if (Keyboard.current.aKey.isPressed) inputVector.x -= 1f;
+        if (Keyboard.current.wKey.isPressed)
+            inputVector.y += 1f;
+        if (Keyboard.current.sKey.isPressed)
+            inputVector.y -= 1f;
+        if (Keyboard.current.dKey.isPressed)
+            inputVector.x += 1f;
+        if (Keyboard.current.aKey.isPressed)
+            inputVector.x -= 1f;
 
         if (inputVector.sqrMagnitude > 1f)
         {
             inputVector.Normalize();
         }
 
-        bool isSprinting = Keyboard.current.leftShiftKey.isPressed;
-        float targetSpeed = isSprinting ? sprintSpeed : walkSpeed;
+        bool swimming = IsSwimmingNow();
+
+        if (swimming && !wasSwimming)
+        {
+            BeginSwim();
+        }
+        wasSwimming = swimming;
+
+        bool vaulted = false;
+        if (swimming && Keyboard.current.spaceKey.isPressed && CanVaultOut())
+        {
+            PerformWaterVault(inputVector);
+            swimming = false;
+            wasSwimming = false;
+            vaulted = true;
+        }
+
+        if (sprintModeIndex == 1)
+        {
+            if (Keyboard.current.leftShiftKey.wasPressedThisFrame)
+            {
+                sprintToggleActive = !sprintToggleActive;
+            }
+            if (inputVector.sqrMagnitude <= 0.01f)
+            {
+                sprintToggleActive = false;
+            }
+            isSprinting = sprintToggleActive && inputVector.sqrMagnitude > 0.01f;
+        }
+        else
+        {
+            isSprinting = Keyboard.current.leftShiftKey.isPressed && inputVector.sqrMagnitude > 0.01f;
+        }
+        float baseSpeed = isSprinting ? sprintSpeed : walkSpeed;
+
+        if (swimming)
+        {
+            surfaceSpeedMultiplier = 1f;
+            surfaceAccelerationMultiplier = 1f;
+            surfaceEffectTimer = 0f;
+            wasOnSpeedBoost = false;
+            activeJumpPad = null;
+            jumpPadBounceMultiplier = 1f;
+        }
+
+        float waterSpeedFactor = swimming ? activeWaterProperty.swimSpeedMultiplier : 1f;
+        float targetSpeed = baseSpeed * surfaceSpeedMultiplier * waterSpeedFactor;
 
         Vector3 targetDirection = (transform.right * inputVector.x + transform.forward * inputVector.y) * targetSpeed;
-        currentHorizontalVelocity = Vector3.Lerp(currentHorizontalVelocity, targetDirection, acceleration * Time.deltaTime);
+        float activeAcceleration = acceleration * surfaceAccelerationMultiplier;
+        currentHorizontalVelocity = Vector3.Lerp(currentHorizontalVelocity, targetDirection, activeAcceleration * dt);
 
-        if (characterController.isGrounded && verticalVelocity.y < 0f)
+        if (swimming)
         {
-            verticalVelocity.y = -2f;
+            isBoostGliding = false;
+            peakFallSpeed = 0f;
+            waterEntryTimer += dt;
+
+            float horizontalLimit = walkSpeed * waterSpeedFactor;
+            float horizontalSpeed = currentHorizontalVelocity.magnitude;
+            if (horizontalSpeed > horizontalLimit && horizontalSpeed > 0.0001f)
+            {
+                float braked = Mathf.MoveTowards(horizontalSpeed, horizontalLimit, horizontalWaterBrake * dt);
+                currentHorizontalVelocity *= braked / horizontalSpeed;
+            }
+
+            Bounds bodyBounds = characterController.bounds;
+            float bodyHeight = Mathf.Max(bodyBounds.size.y, 0.1f);
+            float immersion = hasWaterSurface
+                ? Mathf.Clamp01((waterSurfaceY - bodyBounds.min.y) / bodyHeight)
+                : 1f;
+
+            float targetVertical;
+            if (Keyboard.current.spaceKey.isPressed)
+            {
+                targetVertical = activeWaterProperty.swimUpSpeed;
+            }
+            else if (Keyboard.current.leftCtrlKey.isPressed)
+            {
+                targetVertical = -activeWaterProperty.swimUpSpeed * 0.8f;
+            }
+            else if (hasWaterSurface)
+            {
+                float depthBelowFloatLine = (immersion - activeWaterProperty.swimFloatImmersion) * bodyHeight;
+                float floatLiftWave = Mathf.Sin(Time.time * idleFloatWaveFrequency) * idleFloatWaveAmplitude
+                    + Mathf.Sin(Time.time * (idleFloatWaveFrequency * 0.52f) + 1.1f) * (idleFloatWaveAmplitude * 0.35f);
+                targetVertical = Mathf.Clamp(depthBelowFloatLine * idleRiseGain, -idleSinkSpeed, idleRiseSpeed)
+                    + floatLiftWave
+                    + Mathf.Sin(Time.time * 1.7f) * idleBobSpeed;
+            }
+            else
+            {
+                targetVertical = -0.8f;
+            }
+
+            float response = Mathf.Lerp(plungeResponse, swimVerticalResponse,
+                Mathf.Clamp01(waterEntryTimer / Mathf.Max(0.01f, plungeBlendTime)));
+            verticalVelocity.y = Mathf.Lerp(verticalVelocity.y, targetVertical, 1f - Mathf.Exp(-response * dt));
+
+            if (verticalVelocity.y > 0f && hasWaterSurface)
+            {
+                float targetImmersion = activeWaterProperty.swimFloatImmersion;
+                float breach = Mathf.InverseLerp(targetImmersion + 0.15f, targetImmersion - 0.25f, immersion);
+                verticalVelocity.y *= Mathf.Exp(-activeWaterProperty.swimBreachResistance * breach * 0.45f * dt);
+            }
+
+            Vector3 waterMove = currentHorizontalVelocity + verticalVelocity;
+            CollisionFlags flags = characterController.Move(waterMove * dt);
+
+            if ((flags & CollisionFlags.Below) != 0 && verticalVelocity.y < 0f)
+            {
+                verticalVelocity.y = 0f;
+            }
+            else if ((flags & CollisionFlags.Above) != 0 && verticalVelocity.y > 0f)
+            {
+                verticalVelocity.y = 0f;
+            }
+
+            return;
         }
 
-        if (Keyboard.current.spaceKey.wasPressedThisFrame && characterController.isGrounded)
+        if (characterController.isGrounded)
         {
-            verticalVelocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            isBoostGliding = false;
+
+            if (verticalVelocity.y < 0f)
+            {
+                verticalVelocity.y = -2f;
+                peakFallSpeed = 0f;
+            }
+        }
+        else if (wasOnSpeedBoost && !isBoostGliding)
+        {
+            TryTriggerBoostRampLaunch();
         }
 
-        verticalVelocity.y += gravity * Time.deltaTime;
+        if (!vaulted && Keyboard.current.spaceKey.wasPressedThisFrame && characterController.isGrounded)
+        {
+            if (activeJumpPad != null &&
+                activeJumpPad.IsEffectActive &&
+                activeJumpPad.CurrentProperty.propertyType == ObjectPropertyType.JumpPad)
+            {
+                verticalVelocity.y = activeJumpPad.CurrentProperty.effectStrength;
+                jumpPadBounceMultiplier = bounceDamping;
+                jumpPadCooldownTimer = 0.15f;
+            }
+            else
+            {
+                verticalVelocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            }
+
+            if (wasOnSpeedBoost && currentHorizontalVelocity.sqrMagnitude > 1f)
+            {
+                isBoostGliding = true;
+            }
+
+            wasOnSpeedBoost = false;
+            peakFallSpeed = 0f;
+        }
+
+        float activeGravity = gravity;
+        if (!characterController.isGrounded && (isBoostGliding || surfaceSpeedMultiplier > 1.05f))
+        {
+            float effectiveGravityMult = Mathf.Lerp(1f, boostAirGravityMultiplier, lastBoostSlopeFactor);
+            activeGravity *= effectiveGravityMult;
+        }
+
+        verticalVelocity.y += activeGravity * dt;
 
         Vector3 finalVelocity = currentHorizontalVelocity + verticalVelocity;
-        characterController.Move(finalVelocity * Time.deltaTime);
+        characterController.Move(finalVelocity * dt);
+    }
+
+    private void BeginSwim()
+    {
+        waterEntryTimer = 0f;
+        float retention = activeWaterProperty.swimPlungeRetention;
+
+        if (verticalVelocity.y < 0f)
+        {
+            verticalVelocity.y = Mathf.Max(verticalVelocity.y * retention, -activeWaterProperty.swimMaxPlungeSpeed);
+        }
+        else
+        {
+            verticalVelocity.y *= 0.5f;
+        }
+    }
+
+    private bool CanVaultOut()
+    {
+        if (!hasWaterSurface || waterEntryTimer < vaultMinSwimTime)
+        {
+            return false;
+        }
+
+        return characterController.bounds.max.y >= waterSurfaceY - vaultHeadDepth;
+    }
+
+    private void PerformWaterVault(Vector2 inputVector)
+    {
+        float vaultSpeed = Mathf.Sqrt(jumpHeight * -2f * gravity) * activeWaterProperty.swimVaultMultiplier;
+        verticalVelocity.y = vaultSpeed;
+
+        if (inputVector.sqrMagnitude > 0.01f)
+        {
+            Vector3 direction = (transform.right * inputVector.x + transform.forward * inputVector.y).normalized;
+            float current = Vector3.Dot(currentHorizontalVelocity, direction);
+            float desired = walkSpeed * vaultForwardFactor;
+            if (current < desired)
+            {
+                currentHorizontalVelocity += direction * (desired - current);
+            }
+        }
+
+        waterExitGraceTimer = waterExitGraceDuration;
+        peakFallSpeed = 0f;
+        isBoostGliding = false;
+    }
+
+    private void TryTriggerBoostRampLaunch()
+    {
+        wasOnSpeedBoost = false;
+
+        float horizontalSpeed = currentHorizontalVelocity.magnitude;
+        if (horizontalSpeed < walkSpeed * 0.8f)
+        {
+            return;
+        }
+
+        Vector3 feetOrigin = transform.position + characterController.center + Vector3.down * (characterController.height * 0.5f);
+        bool isHighAboveGround = !Physics.Raycast(feetOrigin, Vector3.down, minBoostLaunchHeight, groundLayer, QueryTriggerInteraction.Ignore);
+
+        if (!isHighAboveGround)
+        {
+            return;
+        }
+
+        isBoostGliding = true;
+
+        Vector3 slopeDirection = Vector3.ProjectOnPlane(currentHorizontalVelocity.normalized, lastBoostSurfaceNormal).normalized;
+        float slopeAngleFactor = Mathf.Clamp01(Vector3.Angle(lastBoostSurfaceNormal, Vector3.up) / 45f);
+        float directionalUp = Mathf.Clamp01(slopeDirection.y / 0.7f);
+        lastBoostSlopeFactor = Mathf.Max(slopeAngleFactor * 0.5f, directionalUp);
+
+        float upwardLaunch = Mathf.Max(0f, slopeDirection.y) * horizontalSpeed;
+        float extraRampLift = horizontalSpeed * rampLaunchUpwardBoost * lastBoostSlopeFactor;
+
+        verticalVelocity.y = Mathf.Max(verticalVelocity.y, upwardLaunch + extraRampLift);
+    }
+
+    private float GetCameraHeight()
+    {
+        if (playerCamera != null)
+        {
+            return playerCamera.transform.position.y;
+        }
+
+        return cameraHolder != null ? cameraHolder.position.y : transform.position.y;
+    }
+
+    private void UpdateWaterCameraBlend()
+    {
+        bool submerged = IsSwimmingNow() && hasWaterSurface && GetCameraHeight() < waterSurfaceY;
+        waterCameraBlend = Mathf.MoveTowards(waterCameraBlend, submerged ? 1f : 0f, underwaterBlendSpeed * Time.deltaTime);
+    }
+
+    private void HandleFovFeedback()
+    {
+        if (playerCamera == null)
+        {
+            return;
+        }
+
+        if (!dynamicFovEnabled)
+        {
+            playerCamera.fieldOfView = normalFov;
+            return;
+        }
+
+        fovImpulseOffset = Mathf.Lerp(fovImpulseOffset, 0f, fovImpulseRecoverySpeed * Time.deltaTime);
+
+        float currentHorizontalSpeed = new Vector3(currentHorizontalVelocity.x, 0f, currentHorizontalVelocity.z).magnitude;
+        float movementFactor = Mathf.Clamp01(currentHorizontalSpeed / Mathf.Max(0.1f, walkSpeed));
+
+        float proportionalSprintFov = normalFov * (sprintFov / 60f);
+        float proportionalBoostFov = normalFov * (boostFov / 60f);
+
+        float sprintRatio = isSprinting ? Mathf.InverseLerp(walkSpeed, sprintSpeed, currentHorizontalSpeed) : 0f;
+        float baseMoveFov = Mathf.Lerp(normalFov, proportionalSprintFov, sprintRatio);
+
+        float boostRatio = Mathf.InverseLerp(1f, maxRecordedBoostMultiplier, surfaceSpeedMultiplier);
+        float activeBoostVisual = boostRatio * movementFactor;
+        float targetFov = Mathf.Lerp(baseMoveFov, proportionalBoostFov, activeBoostVisual) + fovImpulseOffset;
+
+        float underwater = Mathf.SmoothStep(0f, 1f, waterCameraBlend);
+        float underwaterFov = normalFov * underwaterFovScale + fovImpulseOffset * 0.5f;
+        targetFov = Mathf.Lerp(targetFov, underwaterFov, underwater);
+
+        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFov, fovTransitionSpeed * Time.deltaTime);
+        HandleHeadBob(currentHorizontalSpeed);
+    }
+
+    private void HandleHeadBob(float horizontalSpeed)
+    {
+        if (cameraHolder == null)
+        {
+            return;
+        }
+
+        if (!headBobEnabled || !characterController.isGrounded || horizontalSpeed < 0.2f || IsSwimming)
+        {
+            headBobTimer = 0f;
+            cameraHolder.localPosition = Vector3.Lerp(cameraHolder.localPosition, defaultCameraLocalPos, Time.deltaTime * 10f);
+            return;
+        }
+
+        float freq = isSprinting ? 14f : 10f;
+        float ampY = isSprinting ? 0.055f : 0.03f;
+        float ampX = isSprinting ? 0.028f : 0.014f;
+
+        headBobTimer += Time.deltaTime * freq;
+        Vector3 targetPos = defaultCameraLocalPos + new Vector3(
+            Mathf.Cos(headBobTimer * 0.5f) * ampX,
+            Mathf.Sin(headBobTimer) * ampY,
+            0f);
+        cameraHolder.localPosition = Vector3.Lerp(cameraHolder.localPosition, targetPos, Time.deltaTime * 12f);
+    }
+
+    private void HandleWaterCameraSway()
+    {
+        if (cameraHolder == null)
+        {
+            return;
+        }
+
+        float blend = Mathf.SmoothStep(0f, 1f, waterCameraBlend);
+        if (blend <= 0.001f)
+        {
+            if (waterSwayApplied)
+            {
+                cameraHolder.localRotation = Quaternion.Euler(verticalRotation, 0f, 0f);
+                waterSwayApplied = false;
+                smoothedStrafeRoll = 0f;
+            }
+            return;
+        }
+
+        float strafe = 0f;
+        if (Keyboard.current != null)
+        {
+            strafe = (Keyboard.current.dKey.isPressed ? 1f : 0f) - (Keyboard.current.aKey.isPressed ? 1f : 0f);
+        }
+        smoothedStrafeRoll = Mathf.Lerp(smoothedStrafeRoll, -strafe * underwaterStrafeRoll, 1f - Mathf.Exp(-6f * Time.deltaTime));
+
+        float t = Time.time;
+        float pitch = Mathf.Sin(t * 0.85f) * underwaterSwayAngle * 0.6f;
+        float roll = Mathf.Sin(t * 1.15f + 1.3f) * underwaterSwayAngle + smoothedStrafeRoll;
+
+        cameraHolder.localRotation = Quaternion.Euler(verticalRotation + pitch * blend, 0f, roll * blend);
+        waterSwayApplied = true;
+    }
+
+    private void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        if (hit.normal.y < 0.35f)
+        {
+            return;
+        }
+
+        PropertyReceiver receiver = hit.collider.GetComponentInParent<PropertyReceiver>();
+        if (receiver != null && receiver.IsEffectActive)
+        {
+            PropertyDefinition prop = receiver.CurrentProperty;
+
+            if (prop.propertyType != ObjectPropertyType.JumpPad)
+            {
+                activeJumpPad = null;
+                jumpPadBounceMultiplier = 1f;
+            }
+
+            switch (prop.propertyType)
+            {
+                case ObjectPropertyType.SpeedBoost:
+                    float boostStrength = Mathf.Max(1.5f, prop.effectStrength);
+                    maxRecordedBoostMultiplier = boostStrength;
+                    surfaceSpeedMultiplier = boostStrength;
+                    surfaceAccelerationMultiplier = 2.2f;
+                    surfaceEffectTimer = 0.25f;
+                    wasOnSpeedBoost = true;
+                    lastBoostSurfaceNormal = hit.normal;
+                    lastBoostSlopeFactor = Mathf.Clamp01(Vector3.Angle(hit.normal, Vector3.up) / 45f);
+                    isBoostGliding = false;
+                    break;
+
+                case ObjectPropertyType.JumpPad:
+                    HandleJumpPadContact(receiver, prop.effectStrength);
+                    break;
+
+                case ObjectPropertyType.Slippery:
+                    surfaceSpeedMultiplier = 1.15f;
+                    surfaceAccelerationMultiplier = 0.08f;
+                    surfaceEffectTimer = 0.15f;
+                    break;
+
+                case ObjectPropertyType.Fragile:
+                    if (peakFallSpeed > 0f)
+                    {
+                        receiver.ApplyImpactForce(peakFallSpeed);
+                    }
+                    break;
+            }
+        }
+        else
+        {
+            activeJumpPad = null;
+            jumpPadBounceMultiplier = 1f;
+        }
+    }
+
+    private void HandleJumpPadContact(PropertyReceiver pad, float baseStrength)
+    {
+        if (jumpPadCooldownTimer > 0f)
+        {
+            return;
+        }
+
+        if (activeJumpPad != pad)
+        {
+            activeJumpPad = pad;
+            jumpPadBounceMultiplier = 1f;
+        }
+
+        float bounceVelocity = baseStrength * jumpPadBounceMultiplier;
+
+        if (bounceVelocity >= minBounceVelocity)
+        {
+            verticalVelocity.y = bounceVelocity;
+            peakFallSpeed = 0f;
+            jumpPadBounceMultiplier *= bounceDamping;
+            jumpPadCooldownTimer = 0.15f;
+        }
     }
 
     private void HandleCursorToggle()
@@ -111,5 +787,44 @@ public class FirstPersonController : MonoBehaviour
         isCursorLocked = locked;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
+    }
+
+    public void SetWaterState(bool inWater, PropertyDefinition waterProp)
+    {
+        SetWaterState(inWater, waterProp, float.NaN);
+    }
+
+    public void SetWaterState(bool inWater, PropertyDefinition waterProp, float surfaceY)
+    {
+        if (inWater && !waterContact)
+        {
+            waterEntryTimer = 0f;
+            wasSwimming = false;
+        }
+
+        waterContact = inWater;
+        activeWaterProperty = inWater ? waterProp : null;
+        hasWaterSurface = inWater && !float.IsNaN(surfaceY);
+        if (hasWaterSurface)
+        {
+            waterSurfaceY = surfaceY;
+        }
+
+        if (inWater)
+        {
+            isBoostGliding = false;
+            peakFallSpeed = 0f;
+        }
+    }
+
+    public void SetWaterSurfaceHeight(float surfaceY)
+    {
+        if (!waterContact || float.IsNaN(surfaceY))
+        {
+            return;
+        }
+
+        hasWaterSurface = true;
+        waterSurfaceY = surfaceY;
     }
 }

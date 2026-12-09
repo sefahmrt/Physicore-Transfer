@@ -22,15 +22,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 2.24
+      value: 2.825
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.5
+      value: 4.2
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 1.39
+      value: -2.088
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalRotation.w
@@ -42,7 +42,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_LocalRotation.z
@@ -124,6 +124,15 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1545598708324271887}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1632116730526074335}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1208567258510066196}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5157817927021387425}
   m_SourcePrefab: {fileID: 100100000, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
 --- !u!1 &6737592020715148357 stripped
 GameObject:
@@ -151,7 +160,7 @@ Rigidbody:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6737592020715148357}
   serializedVersion: 5
-  m_Mass: 5
+  m_Mass: 10
   m_LinearDamping: 0
   m_AngularDamping: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}
@@ -185,16 +194,22 @@ MonoBehaviour:
   objectName: Create
   holdDistance: 2.2
   minHoldDistance: 1.15
-  followSpeed: 25
-  throwForce: 40
-  wallLayer:
+  wallCastRadius: 0.25
+  wallClearanceOffset: 0.25
+  groundClearanceOffset: 0.06
+  wallCollisionMask:
     serializedVersion: 2
-    m_Bits: 1
-  castRadius: 0.25
-  wallOffset: 0.15
+    m_Bits: 65
+  followForce: 18
+  holdDistanceAdjustSpeed: 12
+  maxFollowSpeed: 20
+  throwForce: 80
+  rotationFollowSpeed: 20
+  maxAngularSpeed: 16
+  maxPivotTangentialSpeed: 18
+  manualRotateSpeed: 0.35
   maxBreakDistance: 3.5
-  objectAnimator: {fileID: 0}
-  heldBoolParameter: IsHeld
+  breakGraceDuration: 0.15
 --- !u!65 &1545598708324271887
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -216,6 +231,93 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2, y: 1.9999998, z: 1.9999998}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &1632116730526074335
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6737592020715148357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36f6ae623af25b648b19864207f39189, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropertyReceiver
+  initialProperty: {fileID: 0}
+  isSourceOnly: 0
+  infiniteSource: 0
+  targetRenderers: []
+  tintMaterialOnProperty: 1
+  propertyTintOpacity: 0.65
+  transitionShader: {fileID: 0}
+  transitionDuration: 0.5
+  waveEdgeWidth: 0.5
+--- !u!114 &1208567258510066196
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6737592020715148357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aeaf830d8dc18ac60f0f8f31783bebb1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RespawnableObject
+--- !u!114 &5157817927021387425
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6737592020715148357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a7e9f2bf0692c1438538b2a6cda58a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaterVolumeEffect
+  waterTransitionDuration: 0.45
+  collisionSquashGain: 0.11
+  maxCollisionSquash: 0.42
+  deformSpringStiffness: 55
+  deformSpringDamping: 3.2
+  restingSpreadSquash: 0.14
+  waterShader: {fileID: 0}
+  shallowColor: {r: 0.15, g: 0.78, b: 0.95, a: 0.42}
+  deepColor: {r: 0.04, g: 0.35, b: 0.68, a: 0.68}
+  foamColor: {r: 0.85, g: 0.97, b: 1, a: 0.85}
+  underwaterTint: {r: 0.08, g: 0.52, b: 0.78, a: 0.28}
+  quadraticDrag: 0.6
+  verticalDamping: 1.4
+  massAffectsBuoyancy: 0
+  waterDensity: 10
+  settleSpeed: 0.15
+  settleDamping: 6
+  splashEnergyReference: 60
+  playerSplashMass: 8
+  minSplashSpeed: 1
+  maxSplashHeight: 0.12
+  splashAgitationGain: 0.9
+  agitationDecay: 1.8
+  exitSplashScale: 0.5
+  rippleSpeed: 2.4
+  rippleFrequency: 8
+  rippleDecay: 1.5
+  rippleSpread: 1.2
+  rippleSharpness: 2.4
+  rippleLifetime: 3
+  sloshStiffness: 28
+  sloshDamping: 2.1
+  sloshResponse: 1.15
+  maxSlosh: 0.32
+  tiltSlosh: 0.45
+  rotationSloshCoupling: 0.85
+  carryLinearAgitation: 0.04
+  carryAngularAgitation: 0.05
+  pickupSloshKick: 1.1
+  pickupAgitation: 0.6
+  restDelay: 0.4
+  meshSubdivisions: 3
 --- !u!1 &7632696346486313713 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -5139419662071907355, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}

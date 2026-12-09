@@ -10,15 +10,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -2.5867798
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.050000083
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 1.6244702
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
       propertyPath: m_LocalRotation.w
@@ -67,6 +67,38 @@ PrefabInstance:
     - target: {fileID: 4531792472797868252, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
       propertyPath: m_LocalPosition.y
       value: -0.01
+      objectReference: {fileID: 0}
+    - target: {fileID: 4531792472797868252, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 4531792472797868252, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 4531792472797868252, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4531792472797868252, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -90
+      objectReference: {fileID: 0}
+    - target: {fileID: 7658501842029153892, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7658501842029153892, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7658501842029153892, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7658501842029153892, guid: 1f5330aa3f657994e968820372c993a4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 90
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -156,6 +188,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PressurePlate
   targetActivatable: {fileID: 0}
+  minimumRequiredMass: 1.5
+  playerSimulatedMass: 70
   plateVisual: {fileID: 8051545483619588196}
   pressDepth: 0.1
   pressSpeed: 10

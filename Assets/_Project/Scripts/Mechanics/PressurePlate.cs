@@ -4,24 +4,34 @@ using UnityEngine;
 public class PressurePlate : MonoBehaviour
 {
     [Header("Target Mechanism")]
+    [Tooltip("Plakaya basildiginda tetiklenecek IActivatable mekanizmasi (orn. SlidingDoor).")]
     [SerializeField] private MonoBehaviour targetActivatable;
 
     [Header("Weight Settings")]
+    [Tooltip("Plakayi aktif etmek icin gereken minimum kutle (kg).")]
     [SerializeField] private float minimumRequiredMass = 1.5f;
+    [Tooltip("Oyuncu plakanin uzerine ciktiginda varsayilan kutlesi.")]
     [SerializeField] private float playerSimulatedMass = 70f;
 
     [Header("Visual Feedback")]
+    [Tooltip("Basildiginda asagi dogru hareket edecek plaka gorseli.")]
     [SerializeField] private Transform plateVisual;
+    [Tooltip("Plakanin basildiginda ne kadar asagi inecegi (metre).")]
     [SerializeField] private float pressDepth = 0.08f;
+    [Tooltip("Plakanin inip kalkma animasyon hizi.")]
     [SerializeField] private float pressSpeed = 10f;
+    [Tooltip("Duruma gore rengi degisecek plaka renderer bileseni.")]
     [SerializeField] private Renderer plateRenderer;
+    [Tooltip("Plaka basili degilken gorunecek renk.")]
     [SerializeField] private Color inactiveColor = Color.red;
+    [Tooltip("Plaka aktifken gorunecek renk.")]
     [SerializeField] private Color activeColor = Color.green;
 
     private IActivatable activatable;
     private readonly HashSet<Collider> validObjectsOnPlate = new HashSet<Collider>();
     private Vector3 initialVisualLocalPos;
     private bool isPressed;
+    public bool IsPressed => isPressed;
 
     private void Awake()
     {
@@ -40,6 +50,8 @@ public class PressurePlate : MonoBehaviour
 
     private void Update()
     {
+        PruneInvalidObjects();
+
         if (plateVisual != null)
         {
             Vector3 targetPos = isPressed
@@ -47,6 +59,20 @@ public class PressurePlate : MonoBehaviour
                 : initialVisualLocalPos;
 
             plateVisual.localPosition = Vector3.Lerp(plateVisual.localPosition, targetPos, Time.deltaTime * pressSpeed);
+        }
+    }
+
+    private void PruneInvalidObjects()
+    {
+        if (validObjectsOnPlate.Count == 0)
+        {
+            return;
+        }
+
+        validObjectsOnPlate.RemoveWhere(col => col == null || !col.enabled || !col.gameObject.activeInHierarchy);
+        if (isPressed && validObjectsOnPlate.Count == 0)
+        {
+            SetPressedState(false);
         }
     }
 

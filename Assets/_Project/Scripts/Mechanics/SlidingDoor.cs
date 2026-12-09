@@ -3,15 +3,21 @@ using UnityEngine;
 public class SlidingDoor : MonoBehaviour, IActivatable
 {
     [Header("Movement Settings")]
+    [Tooltip("Kapi acildiginda baslangic konumuna gore gidecegi yon ve mesafe.")]
     [SerializeField] private Vector3 openOffset = new Vector3(0f, 3f, 0f);
+    [Tooltip("Kapinin acilma ve kapanma hizi.")]
     [SerializeField] private float moveSpeed = 4f;
 
     [Header("Trigger Logic")]
+    [Tooltip("Kapinin acilmasi icin ayni anda aktif olmasi gereken tetikleyici sayisi.")]
     [SerializeField] private int requiredActivations = 1;
 
     [Header("Status Light")]
+    [Tooltip("Kapinin kilitli veya acik oldugunu gosteren isik/ekran renderer bileseni.")]
     [SerializeField] private Renderer statusLightRenderer;
+    [Tooltip("Kapi kilitliyken yanacak renk.")]
     [SerializeField] private Color lockedColor = Color.red;
+    [Tooltip("Kapi acildiginda yanacak renk.")]
     [SerializeField] private Color unlockedColor = Color.green;
 
     private Vector3 closedPosition;

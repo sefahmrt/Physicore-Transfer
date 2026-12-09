@@ -1,0 +1,547 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+public class LevelFlowController : MonoBehaviour
+{
+    [Header("Level Info")]
+    [Tooltip("Mevcut bolumun sira numarasi (Prototip sahnesi icin 0).")]
+    [SerializeField] private int levelNumber = 1;
+    [Tooltip("Yerellestirme bulunamazsa kullanilacak yedek bolum basligi.")]
+    [SerializeField] private string levelTitle = "LEVEL 1 - TEST CHAMBER";
+    [Tooltip("Bolum tamamlandiginda gecilecek bir sonraki sahnenin adi.")]
+    [SerializeField] private string nextSceneName = "Level2";
+    [Tooltip("Oyuncunun baslangicta dogacagi nokta. Bos ise oyuncunun sahnedeki konumu kullanilir.")]
+    [SerializeField] private Transform initialSpawnPoint;
+
+    [Header("Scene References")]
+    [Tooltip("Sahnedeki birinci sahis oyuncu kontrolcusu. Bos ise otomatik bulunur.")]
+    [SerializeField] private FirstPersonController playerController;
+    [Tooltip("Oyuncunun elindeki ozellik aktarma silahi. Bos ise otomatik bulunur.")]
+    [SerializeField] private PropertyGun propertyGun;
+
+    [Header("Top-Left HUD")]
+    [Tooltip("Silah haznesindeki ozelligin rengini gosteren vurgu seridi.")]
+    [SerializeField] private Image gunStatusAccent;
+    [Tooltip("Silah haznesindeki aktif ozellik adini gosteren metin.")]
+    [SerializeField] private TextMeshProUGUI gunStatusText;
+
+    [Header("Top-Right Hint")]
+    [Tooltip("Sag ust kosedeki tus ipuclari metni.")]
+    [SerializeField] private TextMeshProUGUI controlsHintText;
+
+    [Header("HUD & Crosshair")]
+    [SerializeField] private RectTransform hudRoot;
+    [SerializeField] private RectTransform crosshairRoot;
+    [SerializeField] private GameObject crosshairDot;
+    [SerializeField] private GameObject crosshairCross;
+    [SerializeField] private GameObject crosshairCircle;
+
+    [Header("Pause Overlay")]
+    [Tooltip("ESC tusuna basildiginda acilan duraklatma paneli.")]
+    [SerializeField] private GameObject pausePanel;
+    [Tooltip("Duraklatma paneli ana baslik metni.")]
+    [SerializeField] private TextMeshProUGUI pauseTitleText;
+    [Tooltip("Duraklatma paneli alt baslik (bolum adi) metni.")]
+    [SerializeField] private TextMeshProUGUI pauseSubText;
+    [Tooltip("Oyuna devam et butonu.")]
+    [SerializeField] private Button resumeButton;
+    [Tooltip("Devam et butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI resumeButtonLabel;
+    [Tooltip("Bolumu yeniden baslat butonu.")]
+    [SerializeField] private Button pauseRestartButton;
+    [Tooltip("Yeniden baslat butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI pauseRestartButtonLabel;
+    [Tooltip("Ana menuye don butonu.")]
+    [SerializeField] private Button pauseMenuButton;
+    [Tooltip("Ana menuye don butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI pauseMenuButtonLabel;
+    [Tooltip("Duraklatma menusundeki ayarlar butonu.")]
+    [SerializeField] private Button pauseSettingsButton;
+    [Tooltip("Duraklatma menusundeki ayarlar butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI pauseSettingsButtonLabel;
+    [Tooltip("Ayarlar menusu UI bileseni.")]
+    [SerializeField] private SettingsMenuUI settingsMenuUI;
+
+    [Header("Complete Overlay")]
+    [Tooltip("Bolum tamamlandiginda acilan tebrik paneli.")]
+    [SerializeField] private GameObject completePanel;
+    [Tooltip("Bolum tamamlandi ana baslik metni.")]
+    [SerializeField] private TextMeshProUGUI completeTitleText;
+    [Tooltip("Tamamlanan bolumun adini gosteren metin.")]
+    [SerializeField] private TextMeshProUGUI completeLevelNameText;
+    [Tooltip("Bolumun bitirilme suresini gosteren metin.")]
+    [SerializeField] private TextMeshProUGUI completeTimeText;
+    [Tooltip("Sonraki bolume gecis butonu.")]
+    [SerializeField] private Button nextLevelButton;
+    [Tooltip("Sonraki bolum butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI nextLevelButtonLabel;
+    [Tooltip("Bolumu tekrar oyna butonu.")]
+    [SerializeField] private Button completeReplayButton;
+    [Tooltip("Tekrar oyna butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI completeReplayButtonLabel;
+    [Tooltip("Tamamlandi ekranindaki ana menuye don butonu.")]
+    [SerializeField] private Button completeMenuButton;
+    [Tooltip("Ana menuye don butonunun yazi bileseni.")]
+    [SerializeField] private TextMeshProUGUI completeMenuButtonLabel;
+
+    private Vector3 activeSpawnPosition;
+    private Quaternion activeSpawnRotation;
+    private bool hasCheckpoint;
+    private float elapsedSeconds;
+    private bool isPaused;
+    private bool isCompleted;
+
+    private static string savedCheckpointScene;
+    private static Vector3 savedCheckpointPosition;
+    private static Quaternion savedCheckpointRotation;
+    private static bool hasSavedCheckpoint;
+    private static bool restartFromCheckpoint;
+
+    private void Awake()
+    {
+        Time.timeScale = 1f;
+        RuntimeUIBuilder.EnsureEventSystem();
+
+        if (playerController == null)
+        {
+            playerController = FindAnyObjectByType<FirstPersonController>();
+        }
+
+        if (propertyGun == null)
+        {
+            propertyGun = FindAnyObjectByType<PropertyGun>();
+        }
+
+        if (initialSpawnPoint != null)
+        {
+            activeSpawnPosition = initialSpawnPoint.position;
+            activeSpawnRotation = initialSpawnPoint.rotation;
+        }
+        else if (playerController != null)
+        {
+            activeSpawnPosition = playerController.transform.position;
+            activeSpawnRotation = playerController.transform.rotation;
+        }
+        else
+        {
+            activeSpawnPosition = new Vector3(0f, 1f, 0f);
+            activeSpawnRotation = Quaternion.identity;
+        }
+
+        ResolveSceneDefaults();
+        if (restartFromCheckpoint && hasSavedCheckpoint && savedCheckpointScene == SceneManager.GetActiveScene().name)
+        {
+            activeSpawnPosition = savedCheckpointPosition;
+            activeSpawnRotation = savedCheckpointRotation;
+            hasCheckpoint = true;
+            RespawnPlayer();
+        }
+        restartFromCheckpoint = false;
+        BindButtons();
+        ApplyHudSettings();
+        RefreshLocalizedTexts();
+
+        if (pausePanel != null)
+        {
+            pausePanel.SetActive(false);
+        }
+
+        if (completePanel != null)
+        {
+            completePanel.SetActive(false);
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (propertyGun != null)
+        {
+            propertyGun.OnStoredPropertyChanged += HandleStoredPropertyChanged;
+        }
+
+        LocalizationManager.OnLanguageChanged += HandleLanguageChanged;
+        SettingsManager.OnHudSettingsChanged += ApplyHudSettings;
+        ApplyHudSettings();
+    }
+
+    private void OnDisable()
+    {
+        if (propertyGun != null)
+        {
+            propertyGun.OnStoredPropertyChanged -= HandleStoredPropertyChanged;
+        }
+
+        LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
+        SettingsManager.OnHudSettingsChanged -= ApplyHudSettings;
+    }
+
+    private void Start()
+    {
+        Time.timeScale = 1f;
+
+        if (playerController != null)
+        {
+            playerController.AllowEscapeCursorToggle = false;
+            playerController.SetCursorLock(true);
+        }
+
+        HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
+    }
+
+    private void Update()
+    {
+        if (!isPaused && !isCompleted)
+        {
+            elapsedSeconds += Time.deltaTime;
+        }
+
+        if (Keyboard.current == null)
+        {
+            return;
+        }
+
+        if (!isCompleted && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            if (settingsMenuUI != null && settingsMenuUI.IsOpen)
+            {
+                settingsMenuUI.Close();
+                return;
+            }
+            SetPaused(!isPaused);
+        }
+        else if (!isPaused && !isCompleted && Keyboard.current.rKey.wasPressedThisFrame)
+        {
+            restartFromCheckpoint = hasCheckpoint;
+            SceneFlowManager.RestartCurrentScene();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        Time.timeScale = 1f;
+    }
+
+    private void ResolveSceneDefaults()
+    {
+        string sceneName = SceneManager.GetActiveScene().name;
+        switch (sceneName)
+        {
+            case SceneFlowManager.Level1Scene:
+                levelNumber = 1;
+                if (string.IsNullOrEmpty(nextSceneName))
+                    nextSceneName = SceneFlowManager.Level2Scene;
+                break;
+            case SceneFlowManager.Level2Scene:
+                levelNumber = 2;
+                if (string.IsNullOrEmpty(nextSceneName))
+                    nextSceneName = SceneFlowManager.Level3Scene;
+                break;
+            case SceneFlowManager.Level3Scene:
+                levelNumber = 3;
+                nextSceneName = string.Empty;
+                break;
+            case SceneFlowManager.TestScene:
+                levelNumber = 0;
+                nextSceneName = string.Empty;
+                break;
+        }
+    }
+
+    private void BindButtons()
+    {
+        if (resumeButton != null)
+        {
+            resumeButton.onClick.RemoveAllListeners();
+            resumeButton.onClick.AddListener(() => SetPaused(false));
+        }
+
+        if (pauseRestartButton != null)
+        {
+            pauseRestartButton.onClick.RemoveAllListeners();
+            pauseRestartButton.onClick.AddListener(SceneFlowManager.RestartCurrentScene);
+        }
+
+        if (pauseMenuButton != null)
+        {
+            pauseMenuButton.onClick.RemoveAllListeners();
+            pauseMenuButton.onClick.AddListener(SceneFlowManager.LoadMainMenu);
+        }
+
+        if (pauseSettingsButton != null)
+        {
+            pauseSettingsButton.onClick.RemoveAllListeners();
+            pauseSettingsButton.onClick.AddListener(() =>
+            {
+                if (settingsMenuUI != null)
+                {
+                    settingsMenuUI.Open();
+                }
+            });
+        }
+
+        if (nextLevelButton != null)
+        {
+            nextLevelButton.onClick.RemoveAllListeners();
+            nextLevelButton.onClick.AddListener(() =>
+            {
+                if (!string.IsNullOrEmpty(nextSceneName))
+                {
+                    SceneFlowManager.LoadScene(nextSceneName);
+                }
+                else
+                {
+                    SceneFlowManager.LoadScene(SceneFlowManager.Level1Scene);
+                }
+            });
+        }
+
+        if (completeReplayButton != null)
+        {
+            completeReplayButton.onClick.RemoveAllListeners();
+            completeReplayButton.onClick.AddListener(SceneFlowManager.RestartCurrentScene);
+        }
+
+        if (completeMenuButton != null)
+        {
+            completeMenuButton.onClick.RemoveAllListeners();
+            completeMenuButton.onClick.AddListener(SceneFlowManager.LoadMainMenu);
+        }
+    }
+
+    private void HandleLanguageChanged(Language _)
+    {
+        RefreshLocalizedTexts();
+        HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
+    }
+
+    private void ApplyHudSettings()
+    {
+        SettingsManager.EnsureInitialized();
+
+        if (hudRoot != null)
+        {
+            hudRoot.gameObject.SetActive(SettingsManager.HudVisible);
+            hudRoot.localScale = Vector3.one * SettingsManager.HudScale;
+        }
+
+        if (crosshairDot != null) crosshairDot.SetActive(SettingsManager.CrosshairShapeIndex == 0);
+        if (crosshairCross != null) crosshairCross.SetActive(SettingsManager.CrosshairShapeIndex == 1);
+        if (crosshairCircle != null) crosshairCircle.SetActive(SettingsManager.CrosshairShapeIndex == 2);
+
+        if (crosshairRoot != null)
+        {
+            crosshairRoot.localScale = Vector3.one * SettingsManager.CrosshairSize;
+            Color c = SettingsManager.GetCrosshairColor(SettingsManager.CrosshairColorIndex);
+            Graphic[] graphics = crosshairRoot.GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                graphics[i].color = c;
+            }
+        }
+    }
+
+    public void RefreshLocalizedTexts()
+    {
+        string localizedTitle = GetLocalizedLevelTitle();
+
+        if (controlsHintText != null)
+        {
+            controlsHintText.text = LocalizationManager.Get("hud_controls_hint");
+        }
+
+        if (pauseTitleText != null)
+        {
+            pauseTitleText.text = LocalizationManager.Get("pause_title");
+        }
+
+        if (pauseSubText != null)
+        {
+            pauseSubText.text = localizedTitle;
+        }
+
+        if (resumeButtonLabel != null)
+        {
+            resumeButtonLabel.text = LocalizationManager.Get("pause_resume");
+        }
+
+        if (pauseRestartButtonLabel != null)
+        {
+            pauseRestartButtonLabel.text = LocalizationManager.Get("pause_restart");
+        }
+
+        if (pauseMenuButtonLabel != null)
+        {
+            pauseMenuButtonLabel.text = LocalizationManager.Get("pause_menu");
+        }
+
+        if (pauseSettingsButtonLabel != null)
+        {
+            pauseSettingsButtonLabel.text = LocalizationManager.Get("settings_btn");
+        }
+
+        bool hasNext = !string.IsNullOrEmpty(nextSceneName);
+
+        if (completeTitleText != null)
+        {
+            completeTitleText.text = hasNext
+                ? LocalizationManager.Format("complete_header_fmt", levelNumber)
+                : LocalizationManager.Get("complete_all_header");
+        }
+
+        if (completeLevelNameText != null)
+        {
+            completeLevelNameText.text = localizedTitle;
+        }
+
+        if (nextLevelButtonLabel != null)
+        {
+            nextLevelButtonLabel.text = hasNext
+                ? LocalizationManager.Get("complete_next")
+                : LocalizationManager.Get("complete_from_start");
+        }
+
+        if (completeReplayButtonLabel != null)
+        {
+            completeReplayButtonLabel.text = LocalizationManager.Get("complete_replay");
+        }
+
+        if (completeMenuButtonLabel != null)
+        {
+            completeMenuButtonLabel.text = LocalizationManager.Get("pause_menu");
+        }
+    }
+
+    public void SetCheckpoint(Vector3 position, Quaternion rotation)
+    {
+        activeSpawnPosition = position;
+        activeSpawnRotation = rotation;
+        hasCheckpoint = true;
+        savedCheckpointScene = SceneManager.GetActiveScene().name;
+        savedCheckpointPosition = position;
+        savedCheckpointRotation = rotation;
+        hasSavedCheckpoint = true;
+    }
+
+    public static void ClearSavedCheckpoint()
+    {
+        hasSavedCheckpoint = false;
+        savedCheckpointScene = null;
+    }
+
+    public void RespawnPlayer()
+    {
+        if (playerController != null)
+        {
+            playerController.TeleportTo(activeSpawnPosition, activeSpawnRotation);
+        }
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (isCompleted)
+        {
+            return;
+        }
+
+        isPaused = paused;
+        Time.timeScale = paused ? 0f : 1f;
+
+        if (pausePanel != null)
+        {
+            pausePanel.SetActive(paused);
+        }
+
+        if (playerController != null)
+        {
+            playerController.SetCursorLock(!paused);
+        }
+        else
+        {
+            Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = paused;
+        }
+    }
+
+    public void CompleteLevel()
+    {
+        if (isCompleted)
+        {
+            return;
+        }
+
+        isCompleted = true;
+        if (levelNumber >= 1)
+        {
+            MainMenuController.UnlockLevel(levelNumber + 1);
+        }
+        isPaused = false;
+        Time.timeScale = 0f;
+
+        if (pausePanel != null)
+        {
+            pausePanel.SetActive(false);
+        }
+
+        if (completeTimeText != null)
+        {
+            int mins = Mathf.FloorToInt(elapsedSeconds / 60f);
+            int secs = Mathf.FloorToInt(elapsedSeconds % 60f);
+            completeTimeText.text = LocalizationManager.Format("complete_time_fmt", mins, secs);
+        }
+
+        if (completePanel != null)
+        {
+            completePanel.SetActive(true);
+        }
+
+        if (playerController != null)
+        {
+            playerController.SetCursorLock(false);
+        }
+        else
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+    }
+
+    private void HandleStoredPropertyChanged(PropertyDefinition prop)
+    {
+        if (gunStatusText == null || gunStatusAccent == null)
+        {
+            return;
+        }
+
+        if (prop == null || prop.propertyType == ObjectPropertyType.None)
+        {
+            gunStatusText.text = LocalizationManager.Get("hud_gun_empty");
+            gunStatusText.color = new Color(0.8f, 0.85f, 0.92f, 1f);
+            gunStatusAccent.color = new Color(0.35f, 0.42f, 0.52f, 1f);
+            return;
+        }
+
+        string label = LocalizationManager.GetPropertyUpperName(prop.propertyType, prop.displayName);
+        gunStatusText.text = LocalizationManager.Format("hud_gun_fmt", label);
+        gunStatusText.color = Color.white;
+        gunStatusAccent.color = prop.propertyColor;
+    }
+
+    private string GetLocalizedLevelTitle()
+    {
+        string sceneName = SceneManager.GetActiveScene().name;
+        if (sceneName == SceneFlowManager.TestScene)
+        {
+            return LocalizationManager.Get("level_title_test");
+        }
+
+        if (levelNumber >= 1 && levelNumber <= 3)
+        {
+            return LocalizationManager.Get($"level_title_{levelNumber}");
+        }
+
+        return levelTitle;
+    }
+}
