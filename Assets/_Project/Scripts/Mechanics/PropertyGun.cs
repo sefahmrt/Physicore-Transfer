@@ -131,6 +131,9 @@ public class PropertyGun : MonoBehaviour
     private bool isInvalidWobbleActive;
     private Vector3 wobblePivotLocal;
 
+    private const int MaxRayHits = 32;
+    private readonly RaycastHit[] hitBuffer = new RaycastHit[MaxRayHits];
+
     private Material coreMaterial;
     private Color currentCoreColor;
     private Color startCoreColor;
@@ -246,6 +249,11 @@ public class PropertyGun : MonoBehaviour
         if (tetherObject != null)
         {
             Destroy(tetherObject);
+        }
+
+        if (coreMaterial != null)
+        {
+            Destroy(coreMaterial);
         }
     }
 
@@ -1011,17 +1019,27 @@ public class PropertyGun : MonoBehaviour
         }
 
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-        RaycastHit[] hits = Physics.RaycastAll(ray, range, targetMask, QueryTriggerInteraction.Collide);
-        if (hits == null || hits.Length == 0)
+        int hitCount = Physics.RaycastNonAlloc(ray, hitBuffer, range, targetMask, QueryTriggerInteraction.Collide);
+        if (hitCount <= 0)
         {
             return false;
         }
 
-        Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 1; i < hitCount; i++)
         {
-            RaycastHit hit = hits[i];
+            RaycastHit key = hitBuffer[i];
+            int j = i - 1;
+            while (j >= 0 && hitBuffer[j].distance > key.distance)
+            {
+                hitBuffer[j + 1] = hitBuffer[j];
+                j--;
+            }
+            hitBuffer[j + 1] = key;
+        }
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            RaycastHit hit = hitBuffer[i];
             PropertyReceiver candidate = hit.collider.GetComponentInParent<PropertyReceiver>();
 
             // Manuel trigger'da PropertyReceiver yoksa isin arkasindaki nesnelere gecmeye devam eder

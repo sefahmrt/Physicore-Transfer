@@ -106,7 +106,7 @@ GameObject:
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
-  m_Icon: {fileID: 0}
+  m_Icon: {fileID: 2800000, guid: 83438053370c84456a73f7f95ef821fb, type: 3}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
@@ -759,7 +759,7 @@ Transform:
   m_GameObject: {fileID: 4977003101164352452}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.218, z: -0.183}
+  m_LocalPosition: {x: 0, y: 0.2225, z: -0.199}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1004,15 +1004,15 @@ MonoBehaviour:
   tetherSpringDamping: 14
   tetherPulseCount: 2
   tetherPulseSpeed: 1.8
-  recoilUpAngle: 7
-  recoilKickBack: 0.05
-  recoilRecoverySpeed: 10
-  absorbFovImpulse: 30
-  injectFovImpulse: -30
-  invalidFeedbackCooldown: 0.3
-  invalidFeedbackPitch: 2.5
+  recoilUpAngle: 15
+  recoilKickBack: 0.1
+  recoilRecoverySpeed: 8
+  absorbFovImpulse: 25
+  injectFovImpulse: -25
+  invalidFeedbackCooldown: 0.5
+  invalidFeedbackPitch: 6
   invalidFeedbackFrequency: 9
-  invalidFeedbackDuration: 0.2
+  invalidFeedbackDuration: 0.3
   invalidFeedbackPivot: {fileID: 8507272598370063497}
 --- !u!1 &9010450306299756278
 GameObject:

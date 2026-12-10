@@ -95,7 +95,7 @@ public class ShatterEffect : MonoBehaviour
 
     [Header("Custom Settings (When Override Enabled)")]
     [Tooltip("Kirilma aninda etrafa sacilacak maksimum parca sayisi.")]
-    [Min(4)][SerializeField] private int maxPieces = 12;
+    [Range(0, 1000)][SerializeField] private int maxPieces = 12;
     [Tooltip("Olusan kirik parcalarin boyut carpani (1 = normal, 0.5 = yari boyut, 2 = iki kat buyuk).")]
     [Range(0.2f, 3f)][SerializeField] private float pieceScaleMultiplier = 1f;
     [Tooltip("Ortalama bir kirik parcanin fiziksel kutlesi (kg). Hacim bazli kutle aciksa buyuk parcalar bundan agir, kucukler hafif olur.")]
@@ -277,7 +277,7 @@ public class ShatterEffect : MonoBehaviour
             Mathf.Clamp(localImpact.z, localMin.z, localMax.z)
         );
 
-        int seedCount = Mathf.Clamp(targetMaxPieces, 4, 36);
+        int seedCount = Mathf.Clamp(targetMaxPieces, 0, 1000);
         List<Vector3> seeds = GenerateFractureSeeds(localBounds, localImpact, seedCount);
 
         // 1. gecis: butun parcalarin mesh'ini ve hacmini uret.

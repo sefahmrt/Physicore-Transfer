@@ -212,8 +212,8 @@ public class SettingsMenuUI : MonoBehaviour
 
         if (baseFovSlider != null)
         {
-            baseFovSlider.minValue = 60f;
-            baseFovSlider.maxValue = 100f;
+            baseFovSlider.minValue = SettingsManager.MinBaseFov;
+            baseFovSlider.maxValue = SettingsManager.MaxBaseFov;
             baseFovSlider.wholeNumbers = true;
             baseFovSlider.onValueChanged.AddListener(val =>
             {

@@ -227,26 +227,24 @@ public class LevelFlowController : MonoBehaviour
     private void ResolveSceneDefaults()
     {
         string sceneName = SceneManager.GetActiveScene().name;
-        switch (sceneName)
+        if (sceneName == SceneFlowManager.TestScene)
         {
-            case SceneFlowManager.Level1Scene:
-                levelNumber = 1;
-                if (string.IsNullOrEmpty(nextSceneName))
-                    nextSceneName = SceneFlowManager.Level2Scene;
-                break;
-            case SceneFlowManager.Level2Scene:
-                levelNumber = 2;
-                if (string.IsNullOrEmpty(nextSceneName))
-                    nextSceneName = SceneFlowManager.Level3Scene;
-                break;
-            case SceneFlowManager.Level3Scene:
-                levelNumber = 3;
-                nextSceneName = string.Empty;
-                break;
-            case SceneFlowManager.TestScene:
-                levelNumber = 0;
-                nextSceneName = string.Empty;
-                break;
+            levelNumber = 0;
+            nextSceneName = string.Empty;
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(sceneName)
+            && sceneName.StartsWith("Level", System.StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(sceneName.Substring(5), out int parsedLevel)
+            && parsedLevel > 0)
+        {
+            levelNumber = parsedLevel;
+            if (string.IsNullOrEmpty(nextSceneName))
+            {
+                string candidateNext = SceneFlowManager.GetLevelSceneName(parsedLevel + 1);
+                nextSceneName = SceneFlowManager.IsSceneInBuild(candidateNext) ? candidateNext : string.Empty;
+            }
         }
     }
 
@@ -537,9 +535,13 @@ public class LevelFlowController : MonoBehaviour
             return LocalizationManager.Get("level_title_test");
         }
 
-        if (levelNumber >= 1 && levelNumber <= 3)
+        if (levelNumber >= 1)
         {
-            return LocalizationManager.Get($"level_title_{levelNumber}");
+            string key = $"level_title_{levelNumber}";
+            if (LocalizationManager.HasKey(key))
+            {
+                return LocalizationManager.Get(key);
+            }
         }
 
         return levelTitle;

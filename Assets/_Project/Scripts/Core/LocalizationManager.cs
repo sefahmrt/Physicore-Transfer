@@ -82,6 +82,7 @@ public class LocalizationManager : MonoBehaviour
         { "level_obj_2", ("Kaygan ve Hızlanma özellikleriyle engelleri aş ve çıkışa ulaş.", "Use Slippery and Speed Boost properties to overcome obstacles and reach the exit.") },
         { "level_title_3", ("BÖLÜM 3 - TAM USTALIK", "LEVEL 3 - FULL MASTERY") },
         { "level_obj_3", ("Tüm özellikleri birleştirerek çift plakayı aktif et ve çıkışa ulaş.", "Combine all properties to activate both plates and reach the exit.") },
+        { "level_title_4", ("BÖLÜM 4 - YENİ MEYDAN OKUMA", "LEVEL 4 - NEW CHALLENGE") },
         { "level_title_test", ("TEST SAHNESİ", "TEST SCENE") },
         { "level_obj_test", ("Tüm mekanikleri serbestçe test et.", "Freely test all mechanics.") },
 
@@ -208,6 +209,12 @@ public class LocalizationManager : MonoBehaviour
     public static void ToggleLanguage()
     {
         SetLanguage(CurrentLanguage == Language.Turkish ? Language.English : Language.Turkish);
+    }
+
+    public static bool HasKey(string key)
+    {
+        EnsureInitialized();
+        return !string.IsNullOrEmpty(key) && Table.ContainsKey(key);
     }
 
     public static string Get(string key)

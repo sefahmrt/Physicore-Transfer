@@ -1,3 +1,10 @@
+/*
+ * Yeni bolum ekleme adimlari:
+ * 1. Sahneyi "LevelN" (orn. Level4) adiyla olustur.
+ * 2. Sahneyi Build Profile (Build Settings) listesine ekle.
+ * 3. Sahnedeki LevelFlowController bilesenini bagla (nextSceneName bos birakilabilir, otomatik cozulur).
+ * 4. LocalizationManager.cs icine "level_title_N" anahtarini TR/EN olarak ekle.
+ */
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -8,6 +15,16 @@ public static class SceneFlowManager
     public const string Level2Scene = "Level2";
     public const string Level3Scene = "Level3";
     public const string TestScene = "TestScene";
+
+    public static string GetLevelSceneName(int levelNumber)
+    {
+        return $"Level{levelNumber}";
+    }
+
+    public static bool IsSceneInBuild(string sceneName)
+    {
+        return !string.IsNullOrEmpty(sceneName) && SceneUtility.GetBuildIndexByScenePath(sceneName) >= 0;
+    }
 
     public static void LoadScene(string sceneName)
     {

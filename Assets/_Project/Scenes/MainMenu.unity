@@ -3230,6 +3230,23 @@ MonoBehaviour:
     customDescEN: 
     customButtonTR: 
     customButtonEN: 
+  - levelIndex: 4
+    targetSceneName: Level4
+    useCustomInspectorText: 1
+    levelNumberKey: lvl4_label
+    titleKey: 
+    tagsKey: 
+    descKey: 
+    customLabelTR: 
+    customLabelEN: 
+    customTitleTR: Test
+    customTitleEN: 
+    customTagsTR: 
+    customTagsEN: 
+    customDescTR: 
+    customDescEN: 
+    customButtonTR: 
+    customButtonEN: 
   prevPageButton: {fileID: 1887537272}
   nextPageButton: {fileID: 126663774}
   pageIndicatorLabel: {fileID: 0}
