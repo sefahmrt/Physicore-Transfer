@@ -25,6 +25,7 @@ public class CheckpointZone : MonoBehaviour
             Transform target = checkpointSpawnPoint != null ? checkpointSpawnPoint : transform;
             flow.SetCheckpoint(target.position, target.rotation);
             activated = true;
+            AudioManager.Play(SfxId.Checkpoint);
         }
     }
 }

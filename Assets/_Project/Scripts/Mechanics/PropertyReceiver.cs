@@ -445,6 +445,7 @@ public class PropertyReceiver : MonoBehaviour
             Instantiate(currentProperty.breakEffectPrefab, transform.position, Quaternion.identity);
         }
 
+        AudioManager.PlayAt(SfxId.ObjectBreak, impactPoint);
         OnAnyShattered?.Invoke();
         Destroy(gameObject);
     }

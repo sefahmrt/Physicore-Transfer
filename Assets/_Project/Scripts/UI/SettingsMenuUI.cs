@@ -168,10 +168,10 @@ public class SettingsMenuUI : MonoBehaviour
 
     private void BindEvents()
     {
-        if (graphicsTabButton != null) graphicsTabButton.onClick.AddListener(() => ShowTab(0));
-        if (audioTabButton != null) audioTabButton.onClick.AddListener(() => ShowTab(1));
-        if (controlsTabButton != null) controlsTabButton.onClick.AddListener(() => ShowTab(2));
-        if (generalTabButton != null) generalTabButton.onClick.AddListener(() => ShowTab(3));
+        if (graphicsTabButton != null) graphicsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(0); });
+        if (audioTabButton != null) audioTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(1); });
+        if (controlsTabButton != null) controlsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(2); });
+        if (generalTabButton != null) generalTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(3); });
 
         if (masterVolumeSlider != null)
         {
@@ -264,9 +264,9 @@ public class SettingsMenuUI : MonoBehaviour
             });
         }
 
-        if (applyButton != null) applyButton.onClick.AddListener(ApplyAndSave);
-        if (resetDefaultsButton != null) resetDefaultsButton.onClick.AddListener(ResetToDefaults);
-        if (closeButton != null) closeButton.onClick.AddListener(Close);
+        if (applyButton != null) applyButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ApplyAndSave(); });
+        if (resetDefaultsButton != null) resetDefaultsButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ResetToDefaults(); });
+        if (closeButton != null) closeButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); Close(); });
     }
 
     private void ShowTab(int index)

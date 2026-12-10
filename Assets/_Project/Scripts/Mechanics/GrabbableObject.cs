@@ -116,7 +116,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         LocalizationManager.OnLanguageChanged -= InvalidatePromptCache;
     }
 
-    private void InvalidatePromptCache()
+    private void InvalidatePromptCache(Language _)
     {
         cachedPrompt = null;
     }
@@ -148,6 +148,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         else if (interactor != null)
         {
             PickUpAtPoint(interactor.PlayerCameraTransform, objectRigidbody.worldCenterOfMass, interactor.PlayerCollider);
+            AudioManager.Play(SfxId.ObjectGrab);
             OnAnyGrabbed?.Invoke();
         }
     }
@@ -234,6 +235,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
         ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
         objectRigidbody.AddForce(direction * throwForce, ForceMode.Impulse);
+        AudioManager.Play(SfxId.ObjectThrow);
         OnAnyThrown?.Invoke();
     }
 

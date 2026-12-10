@@ -15,6 +15,7 @@ public class PitRespawnZone : MonoBehaviour
             if (flow != null)
             {
                 flow.RespawnPlayer();
+                AudioManager.Play(SfxId.Respawn);
             }
             return;
         }
@@ -23,6 +24,7 @@ public class PitRespawnZone : MonoBehaviour
         if (respawnable != null)
         {
             respawnable.Respawn();
+            AudioManager.Play(SfxId.Respawn);
         }
     }
 }

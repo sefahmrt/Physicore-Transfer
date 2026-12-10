@@ -146,6 +146,11 @@ public class MainMenuController : MonoBehaviour
     public void ResetLevelProgress()
     {
         PlayerPrefs.DeleteKey(UnlockedLevelPrefKey);
+        int maxLevels = Mathf.Max(10, levels != null ? levels.Length : 0);
+        for (int i = 1; i <= maxLevels; i++)
+        {
+            PlayerPrefs.DeleteKey("Puzzy_BestTime_" + i);
+        }
         PlayerPrefs.Save();
         currentPageIndex = 0;
         RefreshLocalizedTexts();
@@ -252,19 +257,19 @@ public class MainMenuController : MonoBehaviour
         if (testButton != null)
         {
             testButton.onClick.RemoveAllListeners();
-            testButton.onClick.AddListener(() => SceneFlowManager.LoadScene(SceneFlowManager.TestScene));
+            testButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadScene(SceneFlowManager.TestScene); });
         }
 
         if (resetProgressButton != null)
         {
             resetProgressButton.onClick.RemoveAllListeners();
-            resetProgressButton.onClick.AddListener(ResetLevelProgress);
+            resetProgressButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ResetLevelProgress(); });
         }
 
         if (quitButton != null)
         {
             quitButton.onClick.RemoveAllListeners();
-            quitButton.onClick.AddListener(SceneFlowManager.QuitGame);
+            quitButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.QuitGame(); });
         }
 
         if (settingsButton != null)
@@ -272,6 +277,7 @@ public class MainMenuController : MonoBehaviour
             settingsButton.onClick.RemoveAllListeners();
             settingsButton.onClick.AddListener(() =>
             {
+                AudioManager.Play(SfxId.UiClick);
                 if (settingsMenuUI != null)
                 {
                     settingsMenuUI.Open();
@@ -282,13 +288,13 @@ public class MainMenuController : MonoBehaviour
         if (prevPageButton != null)
         {
             prevPageButton.onClick.RemoveAllListeners();
-            prevPageButton.onClick.AddListener(PreviousLevelPage);
+            prevPageButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); PreviousLevelPage(); });
         }
 
         if (nextPageButton != null)
         {
             nextPageButton.onClick.RemoveAllListeners();
-            nextPageButton.onClick.AddListener(NextLevelPage);
+            nextPageButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); NextLevelPage(); });
         }
     }
 

@@ -101,6 +101,7 @@ public class FirstPersonController : MonoBehaviour
     private CharacterController characterController;
     private Vector3 currentHorizontalVelocity;
     private Vector3 verticalVelocity;
+    private float airTime;
     private float verticalRotation;
     private bool isCursorLocked = true;
     private bool isLookLocked;
@@ -455,6 +456,11 @@ public class FirstPersonController : MonoBehaviour
 
         if (characterController.isGrounded)
         {
+            if (airTime >= 0.15f)
+            {
+                AudioManager.Play(SfxId.PlayerLand);
+            }
+            airTime = 0f;
             isBoostGliding = false;
 
             if (verticalVelocity.y < 0f)
@@ -463,13 +469,18 @@ public class FirstPersonController : MonoBehaviour
                 peakFallSpeed = 0f;
             }
         }
-        else if (wasOnSpeedBoost && !isBoostGliding)
+        else
         {
-            TryTriggerBoostRampLaunch();
+            airTime += dt;
+            if (wasOnSpeedBoost && !isBoostGliding)
+            {
+                TryTriggerBoostRampLaunch();
+            }
         }
 
         if (!vaulted && Keyboard.current.spaceKey.wasPressedThisFrame && characterController.isGrounded)
         {
+            AudioManager.Play(SfxId.PlayerJump);
             if (activeJumpPad != null &&
                 activeJumpPad.IsEffectActive &&
                 activeJumpPad.CurrentProperty.propertyType == ObjectPropertyType.JumpPad)

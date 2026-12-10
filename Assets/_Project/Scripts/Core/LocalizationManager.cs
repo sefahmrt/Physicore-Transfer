@@ -74,6 +74,8 @@ public class LocalizationManager : MonoBehaviour
         { "complete_next", ("SONRAKİ BÖLÜM", "NEXT LEVEL") },
         { "complete_from_start", ("1. BÖLÜMDEN BAŞLA", "PLAY FROM LEVEL 1") },
         { "complete_replay", ("BÖLÜMÜ TEKRAR OYNA", "REPLAY LEVEL") },
+        { "complete_best_fmt", ("En iyi: {0:00}:{1:00}", "Best: {0:00}:{1:00}") },
+        { "complete_new_record", ("Yeni rekor!", "New record!") },
 
         // Level Titles & Objectives (for HUD/Pause/Complete)
         { "level_title_1", ("BÖLÜM 1 - ZIPLAMA VE KIRMA", "LEVEL 1 - JUMP & BREAK") },

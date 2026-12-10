@@ -91,6 +91,9 @@ public class LevelFlowController : MonoBehaviour
     private Quaternion activeSpawnRotation;
     private bool hasCheckpoint;
     private float elapsedSeconds;
+    private int lastDisplayedSecond = -1;
+    private TextMeshProUGUI hudTimerText;
+    private RectTransform hudTimerFallbackRoot;
     private bool isPaused;
     private bool isCompleted;
 
@@ -141,6 +144,7 @@ public class LevelFlowController : MonoBehaviour
         }
         restartFromCheckpoint = false;
         BindButtons();
+        EnsureHudTimer();
         ApplyHudSettings();
         RefreshLocalizedTexts();
 
@@ -196,6 +200,7 @@ public class LevelFlowController : MonoBehaviour
         if (!isPaused && !isCompleted)
         {
             elapsedSeconds += Time.deltaTime;
+            UpdateHudTimer();
         }
 
         if (Keyboard.current == null)
@@ -253,19 +258,19 @@ public class LevelFlowController : MonoBehaviour
         if (resumeButton != null)
         {
             resumeButton.onClick.RemoveAllListeners();
-            resumeButton.onClick.AddListener(() => SetPaused(false));
+            resumeButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SetPaused(false); });
         }
 
         if (pauseRestartButton != null)
         {
             pauseRestartButton.onClick.RemoveAllListeners();
-            pauseRestartButton.onClick.AddListener(SceneFlowManager.RestartCurrentScene);
+            pauseRestartButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
         }
 
         if (pauseMenuButton != null)
         {
             pauseMenuButton.onClick.RemoveAllListeners();
-            pauseMenuButton.onClick.AddListener(SceneFlowManager.LoadMainMenu);
+            pauseMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
         }
 
         if (pauseSettingsButton != null)
@@ -273,6 +278,7 @@ public class LevelFlowController : MonoBehaviour
             pauseSettingsButton.onClick.RemoveAllListeners();
             pauseSettingsButton.onClick.AddListener(() =>
             {
+                AudioManager.Play(SfxId.UiClick);
                 if (settingsMenuUI != null)
                 {
                     settingsMenuUI.Open();
@@ -285,6 +291,7 @@ public class LevelFlowController : MonoBehaviour
             nextLevelButton.onClick.RemoveAllListeners();
             nextLevelButton.onClick.AddListener(() =>
             {
+                AudioManager.Play(SfxId.UiClick);
                 if (!string.IsNullOrEmpty(nextSceneName))
                 {
                     SceneFlowManager.LoadScene(nextSceneName);
@@ -299,13 +306,13 @@ public class LevelFlowController : MonoBehaviour
         if (completeReplayButton != null)
         {
             completeReplayButton.onClick.RemoveAllListeners();
-            completeReplayButton.onClick.AddListener(SceneFlowManager.RestartCurrentScene);
+            completeReplayButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
         }
 
         if (completeMenuButton != null)
         {
             completeMenuButton.onClick.RemoveAllListeners();
-            completeMenuButton.onClick.AddListener(SceneFlowManager.LoadMainMenu);
+            completeMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
         }
     }
 
@@ -324,6 +331,77 @@ public class LevelFlowController : MonoBehaviour
             hudRoot.gameObject.SetActive(SettingsManager.HudVisible);
             hudRoot.localScale = Vector3.one * SettingsManager.HudScale;
         }
+
+        if (hudTimerFallbackRoot != null)
+        {
+            hudTimerFallbackRoot.gameObject.SetActive(SettingsManager.HudVisible);
+            hudTimerFallbackRoot.localScale = Vector3.one * SettingsManager.HudScale;
+        }
+    }
+
+    private void EnsureHudTimer()
+    {
+        if (levelNumber < 1 || hudTimerText != null)
+        {
+            return;
+        }
+
+        Transform parent = hudRoot;
+        if (parent == null)
+        {
+            GameObject canvasGo = new GameObject("HudTimerCanvas");
+            Canvas canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+            hudTimerFallbackRoot = canvasGo.GetComponent<RectTransform>();
+            parent = hudTimerFallbackRoot;
+        }
+
+        GameObject timerGo = new GameObject("HudTimerText");
+        timerGo.transform.SetParent(parent, false);
+
+        RectTransform rt = timerGo.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 1f);
+        rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -18f);
+        rt.sizeDelta = new Vector2(180f, 40f);
+
+        hudTimerText = timerGo.AddComponent<TextMeshProUGUI>();
+        hudTimerText.alignment = TextAlignmentOptions.Center;
+        hudTimerText.fontSize = 26f;
+        hudTimerText.color = Color.white;
+        hudTimerText.raycastTarget = false;
+
+        if (controlsHintText != null)
+        {
+            hudTimerText.font = controlsHintText.font;
+            hudTimerText.fontSharedMaterial = controlsHintText.fontSharedMaterial;
+            hudTimerText.color = controlsHintText.color;
+        }
+
+        UpdateHudTimer();
+    }
+
+    private void UpdateHudTimer()
+    {
+        if (hudTimerText == null)
+        {
+            return;
+        }
+
+        int totalSeconds = Mathf.FloorToInt(elapsedSeconds);
+        if (totalSeconds == lastDisplayedSecond)
+        {
+            return;
+        }
+
+        lastDisplayedSecond = totalSeconds;
+        int mins = totalSeconds / 60;
+        int secs = totalSeconds % 60;
+        hudTimerText.text = $"{mins:00}:{secs:00}";
+    }
 
         if (crosshairDot != null) crosshairDot.SetActive(SettingsManager.CrosshairShapeIndex == 0);
         if (crosshairCross != null) crosshairCross.SetActive(SettingsManager.CrosshairShapeIndex == 1);
@@ -471,6 +549,7 @@ public class LevelFlowController : MonoBehaviour
         }
 
         isCompleted = true;
+        AudioManager.Play(SfxId.LevelComplete);
         if (levelNumber >= 1)
         {
             MainMenuController.UnlockLevel(levelNumber + 1);
@@ -487,7 +566,35 @@ public class LevelFlowController : MonoBehaviour
         {
             int mins = Mathf.FloorToInt(elapsedSeconds / 60f);
             int secs = Mathf.FloorToInt(elapsedSeconds % 60f);
-            completeTimeText.text = LocalizationManager.Format("complete_time_fmt", mins, secs);
+            string timeLine = LocalizationManager.Format("complete_time_fmt", mins, secs);
+
+            if (levelNumber >= 1)
+            {
+                string bestKey = "Puzzy_BestTime_" + levelNumber;
+                float previousBest = PlayerPrefs.GetFloat(bestKey, 0f);
+                bool isNewRecord = previousBest <= 0f || elapsedSeconds < previousBest;
+                float bestToShow = isNewRecord ? elapsedSeconds : previousBest;
+
+                if (isNewRecord)
+                {
+                    PlayerPrefs.SetFloat(bestKey, elapsedSeconds);
+                    PlayerPrefs.Save();
+                }
+
+                int bestMins = Mathf.FloorToInt(bestToShow / 60f);
+                int bestSecs = Mathf.FloorToInt(bestToShow % 60f);
+                string bestLine = LocalizationManager.Format("complete_best_fmt", bestMins, bestSecs);
+                if (isNewRecord)
+                {
+                    bestLine += " - " + LocalizationManager.Get("complete_new_record");
+                }
+
+                completeTimeText.text = timeLine + "\n" + bestLine;
+            }
+            else
+            {
+                completeTimeText.text = timeLine;
+            }
         }
 
         if (completePanel != null)

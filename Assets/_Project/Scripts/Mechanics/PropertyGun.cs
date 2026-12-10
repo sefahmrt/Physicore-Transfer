@@ -913,6 +913,11 @@ public class PropertyGun : MonoBehaviour
         if (storedProperty != null)
         {
             receiver.ApplyProperty(storedProperty, hitPoint);
+            AudioManager.Play(SfxId.PropertySwap);
+        }
+        else
+        {
+            AudioManager.Play(SfxId.GunAbsorb);
         }
 
         storedProperty = extracted;
@@ -945,6 +950,7 @@ public class PropertyGun : MonoBehaviour
         Color injectedColor = storedProperty.propertyColor;
         receiver.ApplyProperty(storedProperty, hitPoint);
         storedProperty = null;
+        AudioManager.Play(SfxId.GunRelease);
         SpawnReleaseStream(hitPoint, injectedColor);
         StartCoreTransition(emptyCoreColor, 0f, injectedColor, true);
         TriggerFireFeedback(injectFovImpulse);
@@ -1005,6 +1011,7 @@ public class PropertyGun : MonoBehaviour
         nextInvalidFeedbackTime = Time.unscaledTime + Mathf.Max(0.05f, invalidFeedbackCooldown);
         invalidWobbleStartTime = Time.unscaledTime;
         isInvalidWobbleActive = true;
+        AudioManager.Play(SfxId.GunInvalid);
         OnInvalidGunAction?.Invoke(actionType);
     }
 

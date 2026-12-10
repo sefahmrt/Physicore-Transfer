@@ -65,7 +65,12 @@ public class SlidingDoor : MonoBehaviour, IActivatable
     private void UpdateDoorState()
     {
         bool isOpen = currentActivations >= requiredActivations;
-        targetPosition = isOpen ? closedPosition + openOffset : closedPosition;
+        Vector3 newTarget = isOpen ? closedPosition + openOffset : closedPosition;
+        if (newTarget != targetPosition)
+        {
+            targetPosition = newTarget;
+            AudioManager.PlayAt(isOpen ? SfxId.DoorOpen : SfxId.DoorClose, transform.position);
+        }
         UpdateStatusLight(isOpen);
     }
 

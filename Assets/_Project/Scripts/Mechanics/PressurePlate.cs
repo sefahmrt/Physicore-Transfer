@@ -135,9 +135,15 @@ public class PressurePlate : MonoBehaviour
         if (activatable == null) return;
 
         if (pressed)
+        {
+            AudioManager.PlayAt(SfxId.PlateDown, transform.position);
             activatable.Activate();
+        }
         else
+        {
+            AudioManager.PlayAt(SfxId.PlateUp, transform.position);
             activatable.Deactivate();
+        }
     }
 
     private void UpdateVisualColor(bool active)

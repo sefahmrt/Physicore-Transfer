@@ -34,7 +34,14 @@ public static class SceneFlowManager
         }
 
         Time.timeScale = 1f;
-        SceneManager.LoadScene(sceneName);
+        if (ScreenFader.Instance != null)
+        {
+            ScreenFader.Instance.FadeAndLoadScene(sceneName);
+        }
+        else
+        {
+            SceneManager.LoadScene(sceneName);
+        }
     }
 
     public static void LoadMainMenu()
@@ -42,7 +49,14 @@ public static class SceneFlowManager
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        SceneManager.LoadScene(MainMenuScene);
+        if (ScreenFader.Instance != null)
+        {
+            ScreenFader.Instance.FadeAndLoadScene(MainMenuScene);
+        }
+        else
+        {
+            SceneManager.LoadScene(MainMenuScene);
+        }
     }
 
     public static void RestartCurrentScene()
@@ -51,11 +65,25 @@ public static class SceneFlowManager
         Scene activeScene = SceneManager.GetActiveScene();
         if (!string.IsNullOrEmpty(activeScene.name))
         {
-            SceneManager.LoadScene(activeScene.name);
+            if (ScreenFader.Instance != null)
+            {
+                ScreenFader.Instance.FadeAndLoadScene(activeScene.name);
+            }
+            else
+            {
+                SceneManager.LoadScene(activeScene.name);
+            }
         }
         else
         {
-            SceneManager.LoadScene(activeScene.buildIndex);
+            if (ScreenFader.Instance != null)
+            {
+                ScreenFader.Instance.FadeAndLoadScene(activeScene.buildIndex);
+            }
+            else
+            {
+                SceneManager.LoadScene(activeScene.buildIndex);
+            }
         }
     }
 
