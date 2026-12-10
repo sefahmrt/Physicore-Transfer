@@ -149,6 +149,7 @@ public class FirstPersonController : MonoBehaviour
 
     public Vector3 CurrentVelocity => currentHorizontalVelocity + verticalVelocity;
 
+    public bool IsGrounded => characterController != null && characterController.isGrounded;
     public bool IsSwimming => IsSwimmingNow();
 
     private bool IsSwimmingNow()

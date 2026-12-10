@@ -57,10 +57,11 @@ public class TutorialPanelController : MonoBehaviour
     [SerializeField] private float finishDelay = 1.2f;
     [Tooltip("Isaretliyse son adim da tamamlandiginda tutorial paneli otomatik kapanir.")]
     [SerializeField] private bool hidePanelWhenFinished = true;
-    [Tooltip("Bu sahnede gosterilecek tutorial adimlari. Bos birakilirsa sahne adina gore otomatik doldurulur.")]
+    [Tooltip("Bu sahnede gosterilecek tutorial adimlari. Tetikleyiciler: MoveWithWASD (WASD), JumpWithSpace (yerden ayrilma), GrabOrThrowObject (tutma/firlatma), BreakAnyObject (nesne kirilma), ActivatePressurePlate (plaka), ManualTrigger (bolge), Absorb/Release (ozellik cek/aktar).")]
     [SerializeField] private List<TutorialStepData> steps = new List<TutorialStepData>();
 
     private PropertyGun propertyGun;
+    private FirstPersonController firstPersonController;
     private PropertyDefinition lastKnownStoredProperty;
     private int currentStepIndex;
     private bool isTransitioningStep;
@@ -71,6 +72,7 @@ public class TutorialPanelController : MonoBehaviour
     private void Awake()
     {
         propertyGun = FindAnyObjectByType<PropertyGun>();
+        firstPersonController = FindAnyObjectByType<FirstPersonController>();
     }
 
     private void OnEnable()
@@ -81,7 +83,9 @@ public class TutorialPanelController : MonoBehaviour
             propertyGun.OnStoredPropertyChanged += HandleStoredPropertyChanged;
         }
 
-        ShatterEffect.OnAnyShattered += HandleAnyShattered;
+        PropertyReceiver.OnAnyShattered += HandleAnyShattered;
+        GrabbableObject.OnAnyGrabbed += HandleAnyGrabOrThrow;
+        GrabbableObject.OnAnyThrown += HandleAnyGrabOrThrow;
         LocalizationManager.OnLanguageChanged += HandleLanguageChanged;
     }
 
@@ -92,7 +96,9 @@ public class TutorialPanelController : MonoBehaviour
             propertyGun.OnStoredPropertyChanged -= HandleStoredPropertyChanged;
         }
 
-        ShatterEffect.OnAnyShattered -= HandleAnyShattered;
+        PropertyReceiver.OnAnyShattered -= HandleAnyShattered;
+        GrabbableObject.OnAnyGrabbed -= HandleAnyGrabOrThrow;
+        GrabbableObject.OnAnyThrown -= HandleAnyGrabOrThrow;
         LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
     }
 
@@ -136,20 +142,14 @@ public class TutorialPanelController : MonoBehaviour
                 break;
 
             case TutorialTriggerType.JumpWithSpace:
-                if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
+                if (firstPersonController != null && !firstPersonController.IsGrounded)
                 {
                     CompleteCurrentStep();
                 }
                 break;
 
-            case TutorialTriggerType.GrabOrThrowObject:
-                if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame))
-                {
-                    CompleteCurrentStep();
-                }
-                break;
-
-            // BreakAnyObject: Update'te kontrol edilmez, ShatterEffect.OnAnyShattered olayi ile tamamlanir.
+            // GrabOrThrowObject: GrabbableObject.OnAnyGrabbed / OnAnyThrown olaylari ile tamamlanir.
+            // BreakAnyObject: PropertyReceiver.OnAnyShattered olayi ile tamamlanir.
 
             case TutorialTriggerType.ActivatePressurePlate:
                 PressurePlate targetPlate = steps[currentStepIndex].targetPressurePlate;
@@ -161,9 +161,14 @@ public class TutorialPanelController : MonoBehaviour
         }
     }
 
-    private void HandleAnyShattered(ShatterEffect _)
+    private void HandleAnyShattered()
     {
         CompleteTrigger(TutorialTriggerType.BreakAnyObject);
+    }
+
+    private void HandleAnyGrabOrThrow()
+    {
+        CompleteTrigger(TutorialTriggerType.GrabOrThrowObject);
     }
 
     private void HandleStoredPropertyChanged(PropertyDefinition newProp)

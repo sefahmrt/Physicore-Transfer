@@ -31,6 +31,7 @@ public class PressurePlate : MonoBehaviour
     private readonly HashSet<Collider> validObjectsOnPlate = new HashSet<Collider>();
     private Vector3 initialVisualLocalPos;
     private bool isPressed;
+    private Material plateMaterial;
     public bool IsPressed => isPressed;
 
     private void Awake()
@@ -45,7 +46,20 @@ public class PressurePlate : MonoBehaviour
             initialVisualLocalPos = plateVisual.localPosition;
         }
 
+        if (plateRenderer != null)
+        {
+            plateMaterial = plateRenderer.material;
+        }
+
         UpdateVisualColor(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (plateMaterial != null)
+        {
+            Destroy(plateMaterial);
+        }
     }
 
     private void Update()
@@ -128,9 +142,9 @@ public class PressurePlate : MonoBehaviour
 
     private void UpdateVisualColor(bool active)
     {
-        if (plateRenderer != null)
+        if (plateMaterial != null)
         {
-            plateRenderer.material.color = active ? activeColor : inactiveColor;
+            plateMaterial.color = active ? activeColor : inactiveColor;
         }
     }
 }

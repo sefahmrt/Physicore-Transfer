@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 
@@ -92,3 +93,4 @@ public class TutorialStepDataDrawer : PropertyDrawer
         return y + h + 2f;
     }
 }
+#endif

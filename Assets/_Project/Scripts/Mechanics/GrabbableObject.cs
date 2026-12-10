@@ -72,19 +72,33 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         public Collider playerCollider;
     }
 
+    public static event Action OnAnyGrabbed;
+    public static event Action OnAnyThrown;
+
     public bool IsHeld => isHeld;
     public bool IsLockedInteraction => isHeld;
+
+    private string cachedPrompt;
+    private bool cachedIsHeld;
+    private PropertyDefinition cachedProperty;
 
     public string InteractionPrompt
     {
         get
         {
-            string propertyLine = GetColoredPropertyLine();
-            if (isHeld)
+            PropertyDefinition currentProp = propertyReceiver != null ? propertyReceiver.CurrentProperty : null;
+            if (cachedPrompt != null && cachedIsHeld == isHeld && cachedProperty == currentProp)
             {
-                return LocalizationManager.Format("prompt_held_fmt", propertyLine, objectName);
+                return cachedPrompt;
             }
-            return LocalizationManager.Format("prompt_grab_fmt", propertyLine, objectName);
+
+            string propertyLine = GetColoredPropertyLine();
+            cachedIsHeld = isHeld;
+            cachedProperty = currentProp;
+            cachedPrompt = isHeld
+                ? LocalizationManager.Format("prompt_held_fmt", propertyLine, objectName)
+                : LocalizationManager.Format("prompt_grab_fmt", propertyLine, objectName);
+            return cachedPrompt;
         }
     }
 
@@ -94,6 +108,17 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         propertyReceiver = GetComponentInParent<PropertyReceiver>();
         ownColliders = GetComponentsInChildren<Collider>();
         ignoredPlayerCollisionPairs.Capacity = ownColliders.Length;
+        LocalizationManager.OnLanguageChanged += InvalidatePromptCache;
+    }
+
+    private void OnDestroy()
+    {
+        LocalizationManager.OnLanguageChanged -= InvalidatePromptCache;
+    }
+
+    private void InvalidatePromptCache()
+    {
+        cachedPrompt = null;
     }
 
     private string GetColoredPropertyLine()
@@ -123,6 +148,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         else if (interactor != null)
         {
             PickUpAtPoint(interactor.PlayerCameraTransform, objectRigidbody.worldCenterOfMass, interactor.PlayerCollider);
+            OnAnyGrabbed?.Invoke();
         }
     }
 
@@ -208,6 +234,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
         ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
         objectRigidbody.AddForce(direction * throwForce, ForceMode.Impulse);
+        OnAnyThrown?.Invoke();
     }
 
     private void ReleaseHold(bool clampResidualVelocity, bool resetVelocity)

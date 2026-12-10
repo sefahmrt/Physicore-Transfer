@@ -4,6 +4,7 @@ Shader "Custom/SimpleOutline"
     {
         _OutlineColor ("Outline Color", Color) = (1, 1, 1, 1)
         _OutlineWidth ("Outline Width", Range(0.0, 2)) = 0.03
+        _SmoothFactor ("Smooth Factor", Range(0.0, 1.0)) = 0.0
     }
     SubShader
     {
@@ -32,13 +33,16 @@ Shader "Custom/SimpleOutline"
             CBUFFER_START(UnityPerMaterial)
                 float4 _OutlineColor;
                 float _OutlineWidth;
+                float _SmoothFactor;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 float3 outlineNormal = length(IN.smoothNormalOS) > 0.01 ? IN.smoothNormalOS : IN.normalOS;
-                float3 expandedPos = IN.positionOS.xyz + normalize(outlineNormal) * _OutlineWidth;
+                float3 posDir = length(IN.positionOS.xyz) > 0.0001 ? normalize(IN.positionOS.xyz) : normalize(outlineNormal);
+                float3 smoothDir = normalize(lerp(normalize(outlineNormal), posDir, _SmoothFactor));
+                float3 expandedPos = IN.positionOS.xyz + smoothDir * _OutlineWidth;
                 OUT.positionHCS = TransformObjectToHClip(expandedPos);
                 return OUT;
             }

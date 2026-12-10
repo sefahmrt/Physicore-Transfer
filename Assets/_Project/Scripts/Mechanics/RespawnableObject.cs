@@ -5,6 +5,8 @@ public class RespawnableObject : MonoBehaviour
 {
     private Rigidbody rb;
     private GrabbableObject grabbable;
+    private PropertyReceiver propertyReceiver;
+    private PropertyDefinition initialProperty;
     private Vector3 initialPosition;
     private Quaternion initialRotation;
 
@@ -12,6 +14,11 @@ public class RespawnableObject : MonoBehaviour
     {
         rb = GetComponent<Rigidbody>();
         grabbable = GetComponent<GrabbableObject>();
+        propertyReceiver = GetComponent<PropertyReceiver>();
+        if (propertyReceiver != null)
+        {
+            initialProperty = propertyReceiver.CurrentProperty;
+        }
         initialPosition = transform.position;
         initialRotation = transform.rotation;
     }
@@ -32,5 +39,10 @@ public class RespawnableObject : MonoBehaviour
         }
 
         transform.SetPositionAndRotation(initialPosition, initialRotation);
+
+        if (propertyReceiver != null && propertyReceiver.gameObject.activeInHierarchy && propertyReceiver.CurrentProperty != initialProperty)
+        {
+            propertyReceiver.ApplyProperty(initialProperty);
+        }
     }
 }

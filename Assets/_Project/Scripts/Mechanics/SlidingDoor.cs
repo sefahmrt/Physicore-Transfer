@@ -5,7 +5,7 @@ public class SlidingDoor : MonoBehaviour, IActivatable
     [Header("Movement Settings")]
     [Tooltip("Kapi acildiginda baslangic konumuna gore gidecegi yon ve mesafe.")]
     [SerializeField] private Vector3 openOffset = new Vector3(0f, 3f, 0f);
-    [Tooltip("Kapinin acilma ve kapanma hizi.")]
+    [Tooltip("Kapinin acilma ve kapanma hizi (saniyede birim).")]
     [SerializeField] private float moveSpeed = 4f;
 
     [Header("Trigger Logic")]
@@ -23,17 +23,31 @@ public class SlidingDoor : MonoBehaviour, IActivatable
     private Vector3 closedPosition;
     private Vector3 targetPosition;
     private int currentActivations;
+    private Material statusLightMaterial;
 
     private void Awake()
     {
         closedPosition = transform.position;
         targetPosition = closedPosition;
+        if (statusLightRenderer != null)
+        {
+            statusLightMaterial = statusLightRenderer.material;
+        }
         UpdateStatusLight(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (statusLightMaterial != null)
+        {
+            Destroy(statusLightMaterial);
+        }
     }
 
     private void Update()
     {
-        transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * moveSpeed);
+        if (transform.position == targetPosition) return;
+        transform.position = Vector3.MoveTowards(transform.position, targetPosition, moveSpeed * Time.deltaTime);
     }
 
     public void Activate()
@@ -57,14 +71,14 @@ public class SlidingDoor : MonoBehaviour, IActivatable
 
     private void UpdateStatusLight(bool isOpen)
     {
-        if (statusLightRenderer == null) return;
+        if (statusLightMaterial == null) return;
 
         Color targetColor = isOpen ? unlockedColor : lockedColor;
-        statusLightRenderer.material.color = targetColor;
+        statusLightMaterial.color = targetColor;
 
-        if (statusLightRenderer.material.HasProperty("_EmissionColor"))
+        if (statusLightMaterial.HasProperty("_EmissionColor"))
         {
-            statusLightRenderer.material.SetColor("_EmissionColor", targetColor * 2f);
+            statusLightMaterial.SetColor("_EmissionColor", targetColor * 2f);
         }
     }
 }

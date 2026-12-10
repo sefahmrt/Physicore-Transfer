@@ -39,6 +39,7 @@ public class PropertyReceiver : MonoBehaviour
     [SerializeField] private float waveEdgeWidth = 0.5f;
 
     public event Action OnPropertyChanged;
+    public static event Action OnAnyShattered;
 
     private PropertyDefinition currentProperty;
     private Collider[] objectColliders;
@@ -444,6 +445,7 @@ public class PropertyReceiver : MonoBehaviour
             Instantiate(currentProperty.breakEffectPrefab, transform.position, Quaternion.identity);
         }
 
+        OnAnyShattered?.Invoke();
         Destroy(gameObject);
     }
 }
