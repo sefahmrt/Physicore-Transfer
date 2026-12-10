@@ -59,7 +59,7 @@ public class AudioManager : MonoBehaviour
     private int poolIndex;
     private AudioSource musicSource;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreate()
     {
         if (Instance != null)
@@ -132,7 +132,9 @@ public class AudioManager : MonoBehaviour
     {
         for (int i = 0; i < PoolSize; i++)
         {
-            AudioSource src = gameObject.AddComponent<AudioSource>();
+            GameObject child = new GameObject($"SfxSource_{i}");
+            child.transform.SetParent(transform, false);
+            AudioSource src = child.AddComponent<AudioSource>();
             src.playOnAwake = false;
             sfxPool[i] = src;
         }
@@ -229,6 +231,8 @@ public class AudioManager : MonoBehaviour
         src.spatialBlend = is3D ? 1f : 0f;
         if (is3D)
         {
+            src.minDistance = 3f;
+            src.maxDistance = 30f;
             src.transform.position = position;
         }
         src.Play();
