@@ -1,8 +1,9 @@
 using System;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PlayerInteraction : MonoBehaviour
+public class PlayerInteraction : NetworkBehaviour
 {
     [Header("Raycast Settings")]
     [Tooltip("Bakis isinin cikacagi oyuncu kamerasi.")]
@@ -27,6 +28,8 @@ public class PlayerInteraction : MonoBehaviour
     private bool hasTargetHitPoint;
     private string lastPublishedPrompt;
     private GrabbableObject heldObject;
+    private GrabbableObject pendingGrabObject;
+    private float pendingGrabExpireTime;
     private InteractableOutline currentOutline;
     private CharacterController playerCharacterController;
 
@@ -57,6 +60,11 @@ public class PlayerInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         if (playerCamera == null)
         {
             ClearOutline();
@@ -69,6 +77,22 @@ public class PlayerInteraction : MonoBehaviour
         {
             SetLookLock(false);
             return;
+        }
+
+        if (pendingGrabObject != null)
+        {
+            if (pendingGrabObject.IsHeldByLocalPlayer)
+            {
+                heldObject = pendingGrabObject;
+                pendingGrabObject = null;
+                ClearOutline();
+                lastPublishedPrompt = heldObject.InteractionPrompt;
+                OnTargetChanged?.Invoke(heldObject);
+            }
+            else if ((pendingGrabObject.IsHeld && !pendingGrabObject.IsHeldByLocalPlayer) || Time.unscaledTime > pendingGrabExpireTime)
+            {
+                pendingGrabObject = null;
+            }
         }
 
         if (heldObject != null)
@@ -245,20 +269,20 @@ public class PlayerInteraction : MonoBehaviour
                     }
                 }
 
-                // Su kasasi tutulmadan once tekrar katilasir
-                if (grabbable.TryGetComponent(out WaterVolumeEffect water))
-                {
-                    water.PrepareForPickup();
-                }
+                grabbable.RequestGrab(this, grabPoint);
 
-                grabbable.PickUpAtPoint(PlayerCameraTransform, grabPoint, PlayerCollider);
-
-                if (grabbable.IsHeld)
+                if (grabbable.IsHeldByLocalPlayer)
                 {
                     heldObject = grabbable;
+                    pendingGrabObject = null;
                     ClearOutline();
                     lastPublishedPrompt = heldObject.InteractionPrompt;
                     OnTargetChanged?.Invoke(heldObject);
+                }
+                else
+                {
+                    pendingGrabObject = grabbable;
+                    pendingGrabExpireTime = Time.unscaledTime + 1.5f;
                 }
             }
             else
@@ -272,7 +296,7 @@ public class PlayerInteraction : MonoBehaviour
     {
         if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {
-            heldObject.Drop();
+            heldObject.RequestDrop();
             heldObject = null;
             SetLookLock(false);
             UpdateTarget(null, Vector3.zero, false);
@@ -301,7 +325,7 @@ public class PlayerInteraction : MonoBehaviour
 
                 if (Mouse.current.leftButton.wasPressedThisFrame)
                 {
-                    heldObject.Throw(AimDirection);
+                    heldObject.RequestThrow(AimDirection);
                     heldObject = null;
                     UpdateTarget(null, Vector3.zero, false);
                 }
@@ -319,12 +343,13 @@ public class PlayerInteraction : MonoBehaviour
 
     private void OnDisable()
     {
-        if (heldObject != null)
+        if (heldObject != null && (!IsSpawned || IsOwner))
         {
-            heldObject.Drop(playSound: false);
+            heldObject.RequestDrop(playSound: false);
             heldObject = null;
         }
 
+        pendingGrabObject = null;
         ClearOutline();
         SetLookLock(false);
         UpdateTarget(null, Vector3.zero, false);

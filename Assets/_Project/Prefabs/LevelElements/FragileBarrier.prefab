@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 964843896228179046}
   - component: {fileID: 8936261483922823686}
   - component: {fileID: 4236453281305116083}
+  - component: {fileID: 749963133072206697}
   m_Layer: 0
   m_Name: FragileBarrier
   m_TagString: Untagged
@@ -126,6 +127,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 36f6ae623af25b648b19864207f39189, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropertyReceiver
+  ShowTopMostFoldoutHeaderGroup: 1
   initialProperty: {fileID: 0}
   isSourceOnly: 0
   infiniteSource: 0
@@ -164,3 +166,30 @@ MonoBehaviour:
   friction: 0.6
   pieceLifetime: 1.4
   shrinkDuration: 0.4
+--- !u!114 &749963133072206697
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1776161269081842048}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0

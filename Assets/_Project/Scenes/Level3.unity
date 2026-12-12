@@ -206,6 +206,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1451996405}
     m_Modifications:
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 597180108
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 2703349827
+      objectReference: {fileID: 0}
     - target: {fileID: 1776161269081842048, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
       propertyPath: m_Name
       value: Stg1_Barrier
@@ -836,6 +852,18 @@ PrefabInstance:
       propertyPath: initialProperty
       value: 
       objectReference: {fileID: 11400000, guid: 7878efbba7e9f0545a2851ddc543a6d6, type: 2}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 4048517743
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5091777915839139559, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
       propertyPath: m_Name
       value: Source Area
@@ -2024,6 +2052,22 @@ PrefabInstance:
     - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5483078241670200287, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5483078241670200287, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1111956745
+      objectReference: {fileID: 0}
+    - target: {fileID: 5483078241670200287, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5483078241670200287, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 1626215263
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4209,6 +4253,18 @@ PrefabInstance:
       propertyPath: initialProperty
       value: 
       objectReference: {fileID: 11400000, guid: 7878efbba7e9f0545a2851ddc543a6d6, type: 2}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1765395507
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5091777915839139559, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
       propertyPath: m_Name
       value: Source Area (4)
@@ -4526,6 +4582,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 754586979038345517, guid: adbb3ad02ca716d40bb4c0736fade700, type: 3}
+      propertyPath: m_InScenePlacedDisabledByDefault
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 754586979038345517, guid: adbb3ad02ca716d40bb4c0736fade700, type: 3}
       propertyPath: InScenePlacedSourceGlobalObjectIdHash
       value: 2627935723
       objectReference: {fileID: 0}
@@ -4595,6 +4655,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1872454978}
     m_Modifications:
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 313849147
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 599327782
+      objectReference: {fileID: 0}
     - target: {fileID: 6254211883038658303, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
       propertyPath: m_LocalPosition.x
       value: 19
@@ -5246,6 +5322,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1531222575}
     m_Modifications:
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 685459812
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 749963133072206697, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 2703349827
+      objectReference: {fileID: 0}
     - target: {fileID: 964843896228179046, guid: 8418734b34fde76479d8ca407e1b678e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -5434,6 +5526,18 @@ PrefabInstance:
       propertyPath: initialProperty
       value: 
       objectReference: {fileID: 11400000, guid: 3b33faf54c6f8bb47bb13708b856ff84, type: 2}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1469053577
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5091777915839139559, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
       propertyPath: m_Name
       value: Source Area (1)
@@ -6370,6 +6474,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1531222575}
     m_Modifications:
+    - target: {fileID: 1320603471040141038, guid: ef6f1401881ff8f4f97200dedb9744c9, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1320603471040141038, guid: ef6f1401881ff8f4f97200dedb9744c9, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 3717191127
+      objectReference: {fileID: 0}
+    - target: {fileID: 1320603471040141038, guid: ef6f1401881ff8f4f97200dedb9744c9, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4314866309281562489, guid: ef6f1401881ff8f4f97200dedb9744c9, type: 3}
       propertyPath: m_LocalPosition.x
       value: 23.6
@@ -6626,6 +6742,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1531222575}
     m_Modifications:
+    - target: {fileID: 1817778881843457246, guid: 3abeb962ba2c1be4fbd6b5b084d4a478, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1817778881843457246, guid: 3abeb962ba2c1be4fbd6b5b084d4a478, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1946445571
+      objectReference: {fileID: 0}
+    - target: {fileID: 1817778881843457246, guid: 3abeb962ba2c1be4fbd6b5b084d4a478, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1817778881843457246, guid: 3abeb962ba2c1be4fbd6b5b084d4a478, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 3785394963
+      objectReference: {fileID: 0}
     - target: {fileID: 6571630834053394270, guid: 3abeb962ba2c1be4fbd6b5b084d4a478, type: 3}
       propertyPath: m_Name
       value: SpeedLaunchRamp
@@ -7119,6 +7251,18 @@ PrefabInstance:
       propertyPath: initialProperty
       value: 
       objectReference: {fileID: 11400000, guid: d1cb106ea5b933644b392380a74df374, type: 2}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1134732227
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5091777915839139559, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
       propertyPath: m_Name
       value: Source Area (2)
@@ -7934,6 +8078,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1872454978}
     m_Modifications:
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 2335433427
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 599327782
+      objectReference: {fileID: 0}
     - target: {fileID: 6254211883038658303, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
       propertyPath: m_LocalPosition.x
       value: -4.6
@@ -9301,6 +9461,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1872454978}
     m_Modifications:
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1851538254
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3682024674014294455, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 599327782
+      objectReference: {fileID: 0}
     - target: {fileID: 6254211883038658303, guid: 8e961cbd1a8dfab4ea5863e0e594c111, type: 3}
       propertyPath: m_LocalPosition.x
       value: 4.64
@@ -9563,6 +9739,18 @@ PrefabInstance:
       propertyPath: initialProperty
       value: 
       objectReference: {fileID: 11400000, guid: 2fa27d0a0f587264ea33782405cca172, type: 2}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1594219672
+      objectReference: {fileID: 0}
+    - target: {fileID: 3830429625838322849, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5091777915839139559, guid: a43f3414edaf10445845d5d609b40cd8, type: 3}
       propertyPath: m_Name
       value: Source Area (3)

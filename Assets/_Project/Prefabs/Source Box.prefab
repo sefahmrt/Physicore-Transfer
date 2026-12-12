@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 5192217189267244496}
   - component: {fileID: 8468482161526043403}
   - component: {fileID: 3013308150918320842}
+  - component: {fileID: 7661511942245660214}
   m_Layer: 0
   m_Name: Source Box
   m_TagString: Untagged
@@ -126,6 +127,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 36f6ae623af25b648b19864207f39189, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropertyReceiver
+  ShowTopMostFoldoutHeaderGroup: 1
   initialProperty: {fileID: 0}
   isSourceOnly: 1
   infiniteSource: 0
@@ -147,3 +149,73 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a7e9f2bf0692c1438538b2a6cda58a1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WaterVolumeEffect
+  enableWaterTransition: 0
+  waterTransitionDuration: 0.45
+  collisionSquashGain: 0.055
+  maxCollisionSquash: 0.38
+  deformSpringStiffness: 95
+  deformSpringDamping: 7.5
+  restingSpreadSquash: 0.08
+  waterShader: {fileID: 0}
+  shallowColor: {r: 0.15, g: 0.78, b: 0.95, a: 0.42}
+  deepColor: {r: 0.04, g: 0.35, b: 0.68, a: 0.68}
+  foamColor: {r: 0.85, g: 0.97, b: 1, a: 0.85}
+  underwaterTint: {r: 0.08, g: 0.52, b: 0.78, a: 0.28}
+  quadraticDrag: 0.6
+  verticalDamping: 1.4
+  massAffectsBuoyancy: 0
+  waterDensity: 10
+  settleSpeed: 0.15
+  settleDamping: 6
+  splashEnergyReference: 60
+  playerSplashMass: 8
+  minSplashSpeed: 1
+  maxSplashHeight: 0.12
+  splashAgitationGain: 0.9
+  agitationDecay: 1.8
+  exitSplashScale: 0.5
+  rippleSpeed: 2.4
+  rippleFrequency: 8
+  rippleDecay: 1.2
+  rippleSpread: 0.9
+  rippleSharpness: 2.4
+  rippleLifetime: 3.5
+  sloshStiffness: 60
+  sloshDamping: 4
+  sloshResponse: 0.6
+  maxSlosh: 0.18
+  tiltSlosh: 0.3
+  rotationSloshCoupling: 0.5
+  carryLinearAgitation: 0.04
+  carryAngularAgitation: 0.05
+  pickupSloshKick: 0.5
+  pickupAgitation: 0.35
+  restDelay: 0.4
+  meshSubdivisions: 3
+--- !u!114 &7661511942245660214
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4477249537608360388}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0

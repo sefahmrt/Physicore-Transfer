@@ -94,10 +94,51 @@ public class TutorialPanelController : MonoBehaviour
         restoreCheckpointOnNextLoad = true;
     }
 
+    private static TutorialPanelController activeInstance;
+
+    public static void BindLocalPlayer(FirstPersonController controller, PropertyGun gun)
+    {
+        if (activeInstance == null)
+        {
+            return;
+        }
+
+        activeInstance.RebindLocalPlayer(controller, gun);
+    }
+
+    private void RebindLocalPlayer(FirstPersonController controller, PropertyGun gun)
+    {
+        if (propertyGun != null)
+        {
+            propertyGun.OnStoredPropertyChanged -= HandleStoredPropertyChanged;
+        }
+
+        firstPersonController = controller;
+        propertyGun = gun;
+
+        if (propertyGun != null)
+        {
+            lastKnownStoredProperty = propertyGun.StoredProperty;
+            if (isActiveAndEnabled)
+            {
+                propertyGun.OnStoredPropertyChanged += HandleStoredPropertyChanged;
+            }
+        }
+    }
+
     private void Awake()
     {
+        activeInstance = this;
         propertyGun = FindAnyObjectByType<PropertyGun>();
         firstPersonController = FindAnyObjectByType<FirstPersonController>();
+    }
+
+    private void OnDestroy()
+    {
+        if (activeInstance == this)
+        {
+            activeInstance = null;
+        }
     }
 
     private void OnEnable()
@@ -188,9 +229,6 @@ public class TutorialPanelController : MonoBehaviour
                     CompleteCurrentStep();
                 }
                 break;
-
-            // GrabOrThrowObject: GrabbableObject.OnAnyGrabbed / OnAnyThrown olaylari ile tamamlanir.
-            // BreakAnyObject: PropertyReceiver.OnAnyShattered olayi ile tamamlanir.
 
             case TutorialTriggerType.ActivatePressurePlate:
                 PressurePlate targetPlate = steps[currentStepIndex].targetPressurePlate;

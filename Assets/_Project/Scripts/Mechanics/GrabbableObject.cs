@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody))]
-public class GrabbableObject : MonoBehaviour, IInteractable
+public class GrabbableObject : NetworkBehaviour, IInteractable
 {
     [Header("Interaction Info")]
     [Tooltip("Etkilesim arayuzunde gorunecek nesne adi.")]
@@ -45,6 +46,13 @@ public class GrabbableObject : MonoBehaviour, IInteractable
     [Tooltip("Mesafe siniri asildiktan sonra tutusun birakilmasi icin gereken sure (sn).")]
     [SerializeField] private float breakGraceDuration = 0.15f;
 
+    private readonly NetworkVariable<bool> networkIsHeld =
+        new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<ulong> networkHolderClientId =
+        new NetworkVariable<ulong>(ulong.MaxValue, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<Vector3> networkLocalGrabOffset =
+        new NetworkVariable<Vector3>(Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
     private Rigidbody objectRigidbody;
     private PropertyReceiver propertyReceiver;
     private Transform cameraTransform;
@@ -65,6 +73,10 @@ public class GrabbableObject : MonoBehaviour, IInteractable
     private float previousMaxAngularVelocity;
     private CollisionDetectionMode previousCollisionMode;
     private RigidbodyInterpolation previousInterpolation;
+    private Vector3 serverAimPosition;
+    private Vector3 serverAimForward;
+    private Quaternion serverTargetWorldRotation;
+    private bool hasServerTargetState;
 
     private struct IgnoredCollisionPair
     {
@@ -75,8 +87,11 @@ public class GrabbableObject : MonoBehaviour, IInteractable
     public static event Action OnAnyGrabbed;
     public static event Action OnAnyThrown;
 
-    public bool IsHeld => isHeld;
-    public bool IsLockedInteraction => isHeld;
+    public bool IsHeld => IsSpawned ? networkIsHeld.Value : isHeld;
+    public bool IsHeldByLocalPlayer => IsSpawned
+        ? (networkIsHeld.Value && NetworkManager.Singleton != null && networkHolderClientId.Value == NetworkManager.Singleton.LocalClientId)
+        : isHeld;
+    public bool IsLockedInteraction => IsHeld;
 
     private string cachedPrompt;
     private bool cachedIsHeld;
@@ -87,15 +102,16 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         get
         {
             PropertyDefinition currentProp = propertyReceiver != null ? propertyReceiver.CurrentProperty : null;
-            if (cachedPrompt != null && cachedIsHeld == isHeld && cachedProperty == currentProp)
+            bool held = IsHeld;
+            if (cachedPrompt != null && cachedIsHeld == held && cachedProperty == currentProp)
             {
                 return cachedPrompt;
             }
 
             string propertyLine = GetColoredPropertyLine();
-            cachedIsHeld = isHeld;
+            cachedIsHeld = held;
             cachedProperty = currentProp;
-            cachedPrompt = isHeld
+            cachedPrompt = held
                 ? LocalizationManager.Format("prompt_held_fmt", propertyLine, objectName)
                 : LocalizationManager.Format("prompt_grab_fmt", propertyLine, objectName);
             return cachedPrompt;
@@ -111,9 +127,66 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         LocalizationManager.OnLanguageChanged += InvalidatePromptCache;
     }
 
-    private void OnDestroy()
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        networkIsHeld.OnValueChanged += HandleNetworkIsHeldChanged;
+        networkLocalGrabOffset.OnValueChanged += HandleNetworkLocalGrabOffsetChanged;
+
+        if (!IsServer && networkIsHeld.Value)
+        {
+            isHeld = true;
+            localGrabOffset = networkLocalGrabOffset.Value;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        networkIsHeld.OnValueChanged -= HandleNetworkIsHeldChanged;
+        networkLocalGrabOffset.OnValueChanged -= HandleNetworkLocalGrabOffsetChanged;
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+        RestorePlayerCollisions();
+        base.OnNetworkDespawn();
+    }
+
+    private void HandleNetworkLocalGrabOffsetChanged(Vector3 previousValue, Vector3 newValue)
+    {
+        localGrabOffset = newValue;
+    }
+
+    private void HandleNetworkIsHeldChanged(bool previousValue, bool newValue)
+    {
+        if (IsServer)
+        {
+            return;
+        }
+
+        isHeld = newValue;
+        cachedPrompt = null;
+
+        if (newValue)
+        {
+            localGrabOffset = networkLocalGrabOffset.Value;
+            if (IsHeldByLocalPlayer)
+            {
+                AudioManager.SetLoop(SfxId.ObjectCarryLoop, true);
+                OnAnyGrabbed?.Invoke();
+            }
+        }
+        else
+        {
+            cameraTransform = null;
+            localGrabOffset = Vector3.zero;
+            rotateTickAccumulator = 0f;
+            AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+            RestorePlayerCollisions();
+        }
+    }
+
+    public override void OnDestroy()
     {
         LocalizationManager.OnLanguageChanged -= InvalidatePromptCache;
+        base.OnDestroy();
     }
 
     private void InvalidatePromptCache(Language _)
@@ -141,19 +214,19 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     public void Interact(PlayerInteraction interactor)
     {
-        if (isHeld)
+        if (IsHeld)
         {
-            Drop();
+            RequestDrop();
         }
         else if (interactor != null)
         {
-            PickUpAtPoint(interactor.PlayerCameraTransform, objectRigidbody.worldCenterOfMass, interactor.PlayerCollider);
+            RequestGrab(interactor, objectRigidbody.worldCenterOfMass);
         }
     }
 
     public void SecondaryInteract(PlayerInteraction interactor)
     {
-        if (!isHeld)
+        if (!IsHeldByLocalPlayer)
         {
             return;
         }
@@ -162,7 +235,235 @@ public class GrabbableObject : MonoBehaviour, IInteractable
             ? cameraTransform.forward
             : (Camera.main != null ? Camera.main.transform.forward : transform.forward);
 
-        Throw(throwDirection);
+        RequestThrow(throwDirection);
+    }
+
+    public void RequestGrab(PlayerInteraction interactor, Vector3 worldGrabPoint)
+    {
+        if (interactor == null || IsHeld)
+        {
+            return;
+        }
+
+        Transform targetCam = interactor.PlayerCameraTransform;
+        if (targetCam == null)
+        {
+            return;
+        }
+
+        if (!IsSpawned)
+        {
+            if (TryGetComponent(out WaterVolumeEffect offlineWater))
+            {
+                offlineWater.PrepareForPickup();
+            }
+            PickUpAtPoint(targetCam, worldGrabPoint, interactor.PlayerCollider);
+            return;
+        }
+
+        cameraTransform = targetCam;
+        localGrabOffset = Quaternion.Inverse(transform.rotation) * (worldGrabPoint - transform.position);
+        relativeRotationToCamera = Quaternion.Inverse(targetCam.rotation) * transform.rotation;
+        grabFollowDistance = Mathf.Max(0.1f, Vector3.Distance(targetCam.position, worldGrabPoint));
+
+        if (interactor.NetworkObject != null && interactor.NetworkObject.IsSpawned)
+        {
+            RequestGrabServerRpc(interactor.NetworkObject, targetCam.position, targetCam.rotation, worldGrabPoint);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestGrabServerRpc(NetworkObjectReference playerRef, Vector3 camPos, Quaternion camRot, Vector3 worldGrabPoint, RpcParams rpcParams = default)
+    {
+        if (isHeld)
+        {
+            return;
+        }
+
+        if (TryGetComponent(out WaterVolumeEffect water))
+        {
+            water.PrepareForPickup();
+        }
+
+        Collider playerCollider = null;
+        if (playerRef.TryGet(out NetworkObject playerObj))
+        {
+            playerCollider = playerObj.GetComponent<CharacterController>();
+        }
+
+        ExecuteServerGrab(rpcParams.Receive.SenderClientId, camPos, camRot, worldGrabPoint, playerCollider);
+    }
+
+    private void ExecuteServerGrab(ulong holderClientId, Vector3 camPos, Quaternion camRot, Vector3 worldGrabPoint, Collider playerCollider)
+    {
+        wasKinematic = objectRigidbody.isKinematic;
+        wasUsingGravity = objectRigidbody.useGravity;
+        previousLinearDamping = objectRigidbody.linearDamping;
+        previousAngularDamping = objectRigidbody.angularDamping;
+        previousMaxAngularVelocity = objectRigidbody.maxAngularVelocity;
+        previousCollisionMode = objectRigidbody.collisionDetectionMode;
+        previousInterpolation = objectRigidbody.interpolation;
+
+        localGrabOffset = Quaternion.Inverse(objectRigidbody.rotation) * (worldGrabPoint - objectRigidbody.position);
+        relativeRotationToCamera = Quaternion.Inverse(camRot) * objectRigidbody.rotation;
+
+        grabFollowDistance = Mathf.Max(0.1f, Vector3.Distance(camPos, worldGrabPoint));
+        targetGrabWorldPoint = worldGrabPoint;
+        serverAimPosition = camPos;
+        serverAimForward = camRot * Vector3.forward;
+        serverTargetWorldRotation = objectRigidbody.rotation;
+        hasServerTargetState = true;
+        breakTimer = 0f;
+
+        IgnorePlayerCollision(playerCollider);
+        isHeld = true;
+        objectRigidbody.isKinematic = false;
+        objectRigidbody.useGravity = false;
+        objectRigidbody.linearVelocity = Vector3.zero;
+        objectRigidbody.angularVelocity = Vector3.zero;
+        objectRigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        objectRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
+        objectRigidbody.linearDamping = 0f;
+        objectRigidbody.angularDamping = 0f;
+        objectRigidbody.maxAngularVelocity = Mathf.Max(previousMaxAngularVelocity, maxAngularSpeed);
+
+        networkLocalGrabOffset.Value = localGrabOffset;
+        networkHolderClientId.Value = holderClientId;
+        networkIsHeld.Value = true;
+
+        BroadcastGrabSfxRpc();
+        if (IsHeldByLocalPlayer)
+        {
+            AudioManager.SetLoop(SfxId.ObjectCarryLoop, true);
+            OnAnyGrabbed?.Invoke();
+        }
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastGrabSfxRpc()
+    {
+        AudioManager.PlayAt(SfxId.ObjectGrab, transform.position);
+    }
+
+    public void RequestDrop(bool playSound = true)
+    {
+        if (!IsSpawned)
+        {
+            Drop(playSound);
+            return;
+        }
+
+        if (!IsHeldByLocalPlayer)
+        {
+            return;
+        }
+
+        cameraTransform = null;
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+        RequestDropServerRpc(playSound);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestDropServerRpc(bool playSound, RpcParams rpcParams = default)
+    {
+        if (!isHeld || rpcParams.Receive.SenderClientId != networkHolderClientId.Value)
+        {
+            return;
+        }
+
+        ReleaseHold(clampResidualVelocity: true, resetVelocity: false);
+        if (playSound)
+        {
+            BroadcastDropSfxRpc();
+        }
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastDropSfxRpc()
+    {
+        AudioManager.PlayAt(SfxId.ObjectDrop, transform.position);
+    }
+
+    public void RequestThrow(Vector3 direction)
+    {
+        if (!IsSpawned)
+        {
+            Throw(direction);
+            return;
+        }
+
+        if (!IsHeldByLocalPlayer)
+        {
+            return;
+        }
+
+        cameraTransform = null;
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+        OnAnyThrown?.Invoke();
+        RequestThrowServerRpc(direction);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestThrowServerRpc(Vector3 direction, RpcParams rpcParams = default)
+    {
+        if (!isHeld || rpcParams.Receive.SenderClientId != networkHolderClientId.Value)
+        {
+            return;
+        }
+
+        ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
+        objectRigidbody.AddForce(direction * throwForce, ForceMode.Impulse);
+        BroadcastThrowSfxRpc();
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastThrowSfxRpc()
+    {
+        AudioManager.PlayAt(SfxId.ObjectThrow, transform.position);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastTetherBreakSfxRpc()
+    {
+        AudioManager.PlayAt(SfxId.ObjectTetherBreak, transform.position);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone, Delivery = RpcDelivery.Unreliable)]
+    private void UpdateHoldTargetServerRpc(Vector3 aimPos, Vector3 aimForward, Quaternion targetWorldRot, Vector3 targetHoldPos, Vector3 targetVelocity, RpcParams rpcParams = default)
+    {
+        if (!isHeld || rpcParams.Receive.SenderClientId != networkHolderClientId.Value)
+        {
+            return;
+        }
+
+        serverAimPosition = aimPos;
+        serverAimForward = aimForward.sqrMagnitude > 0.0001f ? aimForward.normalized : Vector3.forward;
+        serverTargetWorldRotation = targetWorldRot;
+        targetGrabWorldPoint = targetHoldPos;
+        hasServerTargetState = true;
+    }
+
+    public void ForceReleaseLocal()
+    {
+        if (!isHeld)
+        {
+            return;
+        }
+
+        cameraTransform = null;
+        localGrabOffset = Vector3.zero;
+        rotateTickAccumulator = 0f;
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+        RestorePlayerCollisions();
+
+        if (!IsSpawned || IsServer)
+        {
+            ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
+        }
+        else
+        {
+            isHeld = false;
+        }
     }
 
     public void PickUpAtPoint(Transform targetCameraTransform, Vector3 worldGrabPoint)
@@ -186,7 +487,6 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         previousCollisionMode = objectRigidbody.collisionDetectionMode;
         previousInterpolation = objectRigidbody.interpolation;
 
-        // Store the grab offset in rigidbody-local-rotation space using world meters so non-unit scales never invert or distort carry offsets.
         localGrabOffset = Quaternion.Inverse(objectRigidbody.rotation) * (worldGrabPoint - objectRigidbody.position);
         relativeRotationToCamera = Quaternion.Inverse(cameraTransform.rotation) * objectRigidbody.rotation;
 
@@ -216,7 +516,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     public void AddManualRotation(Vector2 mouseDelta)
     {
-        if (!isHeld || cameraTransform == null)
+        if (!IsHeldByLocalPlayer || cameraTransform == null)
         {
             return;
         }
@@ -236,6 +536,23 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     public void Drop(bool playSound = true)
     {
+        if (IsSpawned)
+        {
+            if (IsServer && isHeld)
+            {
+                ReleaseHold(clampResidualVelocity: true, resetVelocity: false);
+                if (playSound)
+                {
+                    BroadcastDropSfxRpc();
+                }
+            }
+            else if (IsHeldByLocalPlayer)
+            {
+                RequestDrop(playSound);
+            }
+            return;
+        }
+
         if (!isHeld)
         {
             return;
@@ -250,6 +567,21 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     public void Throw(Vector3 direction)
     {
+        if (IsSpawned)
+        {
+            if (IsServer && isHeld)
+            {
+                ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
+                objectRigidbody.AddForce(direction * throwForce, ForceMode.Impulse);
+                BroadcastThrowSfxRpc();
+            }
+            else if (IsHeldByLocalPlayer)
+            {
+                RequestThrow(direction);
+            }
+            return;
+        }
+
         if (!isHeld)
         {
             return;
@@ -269,6 +601,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         }
 
         isHeld = false;
+        hasServerTargetState = false;
         cameraTransform = null;
         localGrabOffset = Vector3.zero;
         breakTimer = 0f;
@@ -276,6 +609,14 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
 
         RestorePlayerCollisions();
+
+        if (IsSpawned && IsServer)
+        {
+            networkIsHeld.Value = false;
+            networkHolderClientId.Value = ulong.MaxValue;
+            networkLocalGrabOffset.Value = Vector3.zero;
+        }
+
         objectRigidbody.useGravity = wasUsingGravity;
         objectRigidbody.isKinematic = wasKinematic;
         objectRigidbody.collisionDetectionMode = previousCollisionMode;
@@ -318,8 +659,11 @@ public class GrabbableObject : MonoBehaviour, IInteractable
             return;
         }
 
-        Vector3 rayOrigin = cameraTransform.position;
-        Vector3 forwardDir = cameraTransform.forward.normalized;
+        UpdateTargetGrabPointFromAim(cameraTransform.position, cameraTransform.forward.normalized, targetRotation);
+    }
+
+    private void UpdateTargetGrabPointFromAim(Vector3 rayOrigin, Vector3 forwardDir, Quaternion targetRotation)
+    {
         float desiredDistance = grabFollowDistance;
 
         int hitCount = RaycastWithGrowingBuffer(
@@ -622,23 +966,70 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     private void FixedUpdate()
     {
-        if (!isHeld || cameraTransform == null)
-        {
-            return;
-        }
-
         float dt = Time.fixedDeltaTime;
         if (dt <= 0f)
         {
             return;
         }
 
-        float targetHoldDistance = Mathf.Max(minHoldDistance, holdDistance);
-        grabFollowDistance = Mathf.MoveTowards(grabFollowDistance, targetHoldDistance, holdDistanceAdjustSpeed * dt);
+        if (IsSpawned)
+        {
+            if (IsHeldByLocalPlayer && cameraTransform != null && !IsServer)
+            {
+                float targetHoldDistance = Mathf.Max(minHoldDistance, holdDistance);
+                grabFollowDistance = Mathf.MoveTowards(grabFollowDistance, targetHoldDistance, holdDistanceAdjustSpeed * dt);
+                Quaternion clientTargetRotation = (cameraTransform.rotation * relativeRotationToCamera).normalized;
+                UpdateTargetGrabPointFromAim(cameraTransform.position, cameraTransform.forward.normalized, clientTargetRotation);
+                Vector3 currentGrab = GetPhysicsGrabWorldPoint();
+                Vector3 grabErr = targetGrabWorldPoint - currentGrab;
+                Vector3 desiredVel = Vector3.ClampMagnitude(grabErr * followForce, maxFollowSpeed);
+                UpdateHoldTargetServerRpc(
+                    cameraTransform.position,
+                    cameraTransform.forward.normalized,
+                    clientTargetRotation,
+                    targetGrabWorldPoint,
+                    desiredVel);
+                return;
+            }
 
-        Quaternion targetWorldRotation = (cameraTransform.rotation * relativeRotationToCamera).normalized;
-        UpdateTargetGrabPointFromAim(targetWorldRotation);
+            if (!IsServer || !isHeld)
+            {
+                return;
+            }
 
+            float serverTargetHoldDistance = Mathf.Max(minHoldDistance, holdDistance);
+            grabFollowDistance = Mathf.MoveTowards(grabFollowDistance, serverTargetHoldDistance, holdDistanceAdjustSpeed * dt);
+
+            Quaternion targetWorldRotation = serverTargetWorldRotation;
+            if (cameraTransform != null && IsHeldByLocalPlayer)
+            {
+                targetWorldRotation = (cameraTransform.rotation * relativeRotationToCamera).normalized;
+                UpdateTargetGrabPointFromAim(cameraTransform.position, cameraTransform.forward.normalized, targetWorldRotation);
+            }
+            else if (hasServerTargetState)
+            {
+                UpdateTargetGrabPointFromAim(serverAimPosition, serverAimForward, targetWorldRotation);
+            }
+
+            ApplyHoldPhysicsStep(targetWorldRotation, dt);
+            return;
+        }
+
+        if (!isHeld || cameraTransform == null)
+        {
+            return;
+        }
+
+        float offlineTargetHoldDistance = Mathf.Max(minHoldDistance, holdDistance);
+        grabFollowDistance = Mathf.MoveTowards(grabFollowDistance, offlineTargetHoldDistance, holdDistanceAdjustSpeed * dt);
+
+        Quaternion offlineTargetRotation = (cameraTransform.rotation * relativeRotationToCamera).normalized;
+        UpdateTargetGrabPointFromAim(offlineTargetRotation);
+        ApplyHoldPhysicsStep(offlineTargetRotation, dt);
+    }
+
+    private void ApplyHoldPhysicsStep(Quaternion targetWorldRotation, float dt)
+    {
         Vector3 currentGrabPoint = GetPhysicsGrabWorldPoint();
         Vector3 grabError = targetGrabWorldPoint - currentGrabPoint;
 
@@ -647,7 +1038,14 @@ public class GrabbableObject : MonoBehaviour, IInteractable
             breakTimer += dt;
             if (breakTimer >= breakGraceDuration)
             {
-                AudioManager.Play(SfxId.ObjectTetherBreak);
+                if (IsSpawned && IsServer)
+                {
+                    BroadcastTetherBreakSfxRpc();
+                }
+                else
+                {
+                    AudioManager.Play(SfxId.ObjectTetherBreak);
+                }
                 ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
                 return;
             }
@@ -707,6 +1105,11 @@ public class GrabbableObject : MonoBehaviour, IInteractable
 
     private void OnCollisionEnter(Collision collision)
     {
+        if (IsSpawned && !IsServer)
+        {
+            return;
+        }
+
         if (Time.timeSinceLevelLoad < 0.5f || Time.time < nextImpactSfxTime)
         {
             return;
@@ -726,12 +1129,34 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         float t = Mathf.InverseLerp(1.8f, 12f, impactSpeed);
         float volumeScale = Mathf.Lerp(0.22f, 1f, t);
         Vector3 point = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
-        AudioManager.PlayAt(SfxId.ObjectImpact, point, volumeScale);
         nextImpactSfxTime = Time.time + 0.12f;
+
+        if (IsSpawned)
+        {
+            BroadcastImpactSfxRpc(point, volumeScale);
+        }
+        else
+        {
+            AudioManager.PlayAt(SfxId.ObjectImpact, point, volumeScale);
+        }
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastImpactSfxRpc(Vector3 point, float volumeScale)
+    {
+        AudioManager.PlayAt(SfxId.ObjectImpact, point, volumeScale);
     }
 
     private void OnDisable()
     {
-        Drop(playSound: false);
+        if (!IsSpawned || IsServer)
+        {
+            Drop(playSound: false);
+        }
+        else
+        {
+            AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
+            RestorePlayerCollisions();
+        }
     }
 }

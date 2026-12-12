@@ -34,6 +34,63 @@ public class InteractionUI : MonoBehaviour
     [Tooltip("Etkilesim hedefi uzerindeyken crosshair olcegi.")]
     [SerializeField] private float interactScale = 1.6f;
 
+    private static InteractionUI activeInstance;
+
+    private void Awake()
+    {
+        activeInstance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (activeInstance == this)
+        {
+            activeInstance = null;
+        }
+    }
+
+    public static void BindLocalPlayer(PlayerInteraction interaction, PropertyGun gun)
+    {
+        if (activeInstance == null)
+        {
+            return;
+        }
+
+        activeInstance.Rebind(interaction, gun);
+    }
+
+    private void Rebind(PlayerInteraction interaction, PropertyGun gun)
+    {
+        if (playerInteraction != null)
+        {
+            playerInteraction.OnTargetChanged -= UpdateInteractionUI;
+        }
+
+        if (propertyGun != null)
+        {
+            propertyGun.OnGunPromptChanged -= UpdateGunActionUI;
+        }
+
+        playerInteraction = interaction;
+        propertyGun = gun;
+
+        if (isActiveAndEnabled)
+        {
+            if (playerInteraction != null)
+            {
+                playerInteraction.OnTargetChanged += UpdateInteractionUI;
+            }
+
+            if (propertyGun != null)
+            {
+                propertyGun.OnGunPromptChanged += UpdateGunActionUI;
+            }
+        }
+
+        UpdateInteractionUI(null);
+        UpdateGunActionUI(string.Empty);
+    }
+
     private void OnEnable()
     {
         if (playerInteraction != null)

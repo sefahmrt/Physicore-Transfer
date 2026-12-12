@@ -225,6 +225,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d760822f0f681be4d8abb2db674d556b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInteraction
+  ShowTopMostFoldoutHeaderGroup: 1
   playerCamera: {fileID: 4872374928128407788}
   interactionRange: 4
   interactableMask:
@@ -1177,6 +1178,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c03062901d168f94b9623562124a0b57, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropertyGun
+  ShowTopMostFoldoutHeaderGroup: 1
   playerCamera: {fileID: 4872374928128407788}
   playerInteraction: {fileID: 2449058556813941134}
   playerController: {fileID: 5573998139785981210}
@@ -1189,6 +1191,12 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 65
   emptyCoreColor: {r: 1, g: 1, b: 1, a: 1}
+  propertyDefinitions:
+  - {fileID: 11400000, guid: 2fa27d0a0f587264ea33782405cca172, type: 2}
+  - {fileID: 11400000, guid: 3b33faf54c6f8bb47bb13708b856ff84, type: 2}
+  - {fileID: 11400000, guid: d1cb106ea5b933644b392380a74df374, type: 2}
+  - {fileID: 11400000, guid: 7878efbba7e9f0545a2851ddc543a6d6, type: 2}
+  - {fileID: 11400000, guid: 56452486f158a184187d972266c86689, type: 2}
   transitionShader: {fileID: 4800000, guid: 92d557db41e021f4a9cca7c779a8d8d0, type: 3}
   coreTransitionDuration: 0.3
   coreEdgeWidth: 0.05

@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody))]
@@ -25,9 +26,14 @@ public class RespawnableObject : MonoBehaviour
 
     public void Respawn()
     {
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsServer)
+        {
+            return;
+        }
+
         if (grabbable != null && grabbable.IsHeld)
         {
-            grabbable.Drop();
+            grabbable.Drop(playSound: false);
         }
 
         if (rb != null)

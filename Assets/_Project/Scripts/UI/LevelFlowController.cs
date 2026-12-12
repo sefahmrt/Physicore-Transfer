@@ -106,8 +106,38 @@ public class LevelFlowController : MonoBehaviour
     private static bool hasSavedCheckpoint;
     private static bool restartFromCheckpoint;
 
+    private static LevelFlowController activeInstance;
+
+    public static void BindLocalPropertyGun(PropertyGun gun)
+    {
+        if (activeInstance == null)
+        {
+            return;
+        }
+
+        activeInstance.RebindPropertyGun(gun);
+    }
+
+    private void RebindPropertyGun(PropertyGun gun)
+    {
+        if (propertyGun != null)
+        {
+            propertyGun.OnStoredPropertyChanged -= HandleStoredPropertyChanged;
+        }
+
+        propertyGun = gun;
+
+        if (isActiveAndEnabled && propertyGun != null)
+        {
+            propertyGun.OnStoredPropertyChanged += HandleStoredPropertyChanged;
+        }
+
+        HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
+    }
+
     private void Awake()
     {
+        activeInstance = this;
         Time.timeScale = 1f;
         RuntimeUIBuilder.EnsureEventSystem();
 
@@ -232,6 +262,10 @@ public class LevelFlowController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (activeInstance == this)
+        {
+            activeInstance = null;
+        }
         Time.timeScale = 1f;
     }
 

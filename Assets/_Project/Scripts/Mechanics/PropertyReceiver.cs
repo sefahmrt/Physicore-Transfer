@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
-public class PropertyReceiver : MonoBehaviour
+public class PropertyReceiver : NetworkBehaviour
 {
     private struct MaterialSlot
     {
@@ -41,6 +43,12 @@ public class PropertyReceiver : MonoBehaviour
     public event Action OnPropertyChanged;
     public static event Action OnAnyShattered;
 
+    private readonly NetworkVariable<ObjectPropertyType> networkPropertyType =
+        new NetworkVariable<ObjectPropertyType>(
+            ObjectPropertyType.None,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
     private PropertyDefinition currentProperty;
     private Collider[] objectColliders;
     private PhysicsMaterial[] defaultPhysicsMaterials;
@@ -54,10 +62,12 @@ public class PropertyReceiver : MonoBehaviour
     private bool isExtractingWave;
 
     public PropertyDefinition CurrentProperty => currentProperty;
+    public ObjectPropertyType CurrentPropertyType => currentProperty != null ? currentProperty.propertyType : ObjectPropertyType.None;
     public bool HasProperty => currentProperty != null && currentProperty.propertyType != ObjectPropertyType.None;
     public bool IsSourceOnly => isSourceOnly;
     public bool IsInfiniteSource => isSourceOnly && infiniteSource;
     public bool IsEffectActive => HasProperty && !isSourceOnly;
+    public bool IsShattered => isShattered;
     public Vector3 TransitionOrigin => transitionOrigin;
     public float TransitionDuration => transitionDuration;
     public bool IsTransitioning => isTransitioning;
@@ -82,8 +92,44 @@ public class PropertyReceiver : MonoBehaviour
             transitionShader = Shader.Find("Puzzy/PropertyTransition");
         }
 
+        PropertyRegistry.Register(initialProperty);
         CacheMaterialSlots();
-        ApplyProperty(initialProperty);
+        ApplyPropertyLocal(initialProperty, transform.position, false, true);
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        networkPropertyType.OnValueChanged += HandleNetworkPropertyChanged;
+
+        if (IsServer)
+        {
+            networkPropertyType.Value = CurrentPropertyType;
+        }
+        else
+        {
+            ObjectPropertyType serverType = networkPropertyType.Value;
+            if (serverType != CurrentPropertyType)
+            {
+                ApplyPropertyLocal(PropertyRegistry.Resolve(serverType), transform.position, false, true);
+            }
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        networkPropertyType.OnValueChanged -= HandleNetworkPropertyChanged;
+        base.OnNetworkDespawn();
+    }
+
+    private void HandleNetworkPropertyChanged(ObjectPropertyType previousValue, ObjectPropertyType newValue)
+    {
+        if (newValue == CurrentPropertyType)
+        {
+            return;
+        }
+
+        ApplyPropertyLocal(PropertyRegistry.Resolve(newValue), transform.position, false, true);
     }
 
     private void Update()
@@ -197,6 +243,11 @@ public class PropertyReceiver : MonoBehaviour
             return null;
         }
 
+        if (IsSpawned)
+        {
+            return IsServer ? ExtractPropertyOnServer(hitPoint) : null;
+        }
+
         PropertyDefinition extracted = currentProperty;
 
         if (isSourceOnly && infiniteSource)
@@ -205,7 +256,26 @@ public class PropertyReceiver : MonoBehaviour
             return extracted;
         }
 
-        ApplyProperty(null, hitPoint, true);
+        ApplyPropertyLocal(null, hitPoint, true, false);
+        return extracted;
+    }
+
+    public PropertyDefinition ExtractPropertyOnServer(Vector3 hitPoint)
+    {
+        if (!IsServer || !HasProperty)
+        {
+            return null;
+        }
+
+        PropertyDefinition extracted = currentProperty;
+
+        if (isSourceOnly && infiniteSource)
+        {
+            BroadcastPropertyTransitionRpc(extracted.propertyType, hitPoint, true, false, false);
+            return extracted;
+        }
+
+        ApplyPropertyOnServer(null, hitPoint, true, false);
         return extracted;
     }
 
@@ -215,6 +285,57 @@ public class PropertyReceiver : MonoBehaviour
     }
 
     public void ApplyProperty(PropertyDefinition newProperty, Vector3 hitPoint, bool isExtract = false, bool instant = false)
+    {
+        if (newProperty != null)
+        {
+            PropertyRegistry.Register(newProperty);
+        }
+
+        if (!IsSpawned)
+        {
+            ApplyPropertyLocal(newProperty, hitPoint, isExtract, instant);
+            return;
+        }
+
+        if (IsServer)
+        {
+            ApplyPropertyOnServer(newProperty, hitPoint, isExtract, instant);
+        }
+    }
+
+    public void ApplyPropertyOnServer(PropertyDefinition newProperty, Vector3 hitPoint, bool isExtract = false, bool instant = false)
+    {
+        if (!IsServer)
+        {
+            return;
+        }
+
+        if (newProperty != null)
+        {
+            PropertyRegistry.Register(newProperty);
+        }
+
+        ObjectPropertyType nextType = newProperty != null ? newProperty.propertyType : ObjectPropertyType.None;
+        networkPropertyType.Value = nextType;
+        BroadcastPropertyTransitionRpc(nextType, hitPoint, isExtract, instant, true);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastPropertyTransitionRpc(ObjectPropertyType propertyType, Vector3 hitPoint, bool isExtract, bool instant, bool applyState)
+    {
+        PropertyDefinition resolved = PropertyRegistry.Resolve(propertyType);
+
+        if (applyState)
+        {
+            ApplyPropertyLocal(resolved, hitPoint, isExtract, instant);
+            return;
+        }
+
+        Color glowColor = resolved != null ? resolved.propertyColor : Color.white;
+        StartColorTransition(hitPoint, isExtract, instant, glowColor);
+    }
+
+    private void ApplyPropertyLocal(PropertyDefinition newProperty, Vector3 hitPoint, bool isExtract, bool instant)
     {
         Color previousPropertyColor = HasProperty ? currentProperty.propertyColor : Color.white;
         currentProperty = newProperty;
@@ -399,7 +520,7 @@ public class PropertyReceiver : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (isSourceOnly)
+        if (isSourceOnly || (IsSpawned && !IsServer))
         {
             return;
         }
@@ -422,24 +543,87 @@ public class PropertyReceiver : MonoBehaviour
             return;
         }
 
+        if (IsSpawned && !IsServer)
+        {
+            if (impactSpeed >= currentProperty.breakImpactVelocity * 0.45f)
+            {
+                RequestImpactForceServerRpc(impactSpeed, impactPoint);
+            }
+            return;
+        }
+
+        ProcessImpactForce(impactSpeed, impactPoint);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestImpactForceServerRpc(float impactSpeed, Vector3 impactPoint)
+    {
+        ProcessImpactForce(impactSpeed, impactPoint);
+    }
+
+    private void ProcessImpactForce(float impactSpeed, Vector3 impactPoint)
+    {
+        if (isSourceOnly || isShattered || currentProperty == null || currentProperty.propertyType != ObjectPropertyType.Fragile)
+        {
+            return;
+        }
+
         if (impactSpeed >= currentProperty.breakImpactVelocity)
         {
             Shatter(impactPoint);
         }
         else if (impactSpeed >= currentProperty.breakImpactVelocity * 0.45f && Time.time >= nextCrackSfxTime)
         {
-            AudioManager.PlayAt(SfxId.FragileCrack, impactPoint);
             nextCrackSfxTime = Time.time + 0.2f;
+            if (IsSpawned)
+            {
+                BroadcastCrackSfxRpc(impactPoint);
+            }
+            else
+            {
+                AudioManager.PlayAt(SfxId.FragileCrack, impactPoint);
+            }
         }
     }
 
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastCrackSfxRpc(Vector3 impactPoint)
+    {
+        AudioManager.PlayAt(SfxId.FragileCrack, impactPoint);
+    }
+
     private void Shatter(Vector3 impactPoint)
+    {
+        if (isShattered)
+        {
+            return;
+        }
+
+        if (IsSpawned)
+        {
+            isShattered = true;
+            BroadcastShatterRpc(impactPoint);
+            StartCoroutine(DespawnAfterShatterRoutine());
+            return;
+        }
+
+        ExecuteShatterVisuals(impactPoint);
+        Destroy(gameObject);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastShatterRpc(Vector3 impactPoint)
+    {
+        ExecuteShatterVisuals(impactPoint);
+    }
+
+    private void ExecuteShatterVisuals(Vector3 impactPoint)
     {
         isShattered = true;
 
         if (TryGetComponent(out GrabbableObject grabbable))
         {
-            grabbable.Drop(playSound: false);
+            grabbable.ForceReleaseLocal();
         }
 
         if (TryGetComponent(out ShatterEffect shatter))
@@ -447,13 +631,47 @@ public class PropertyReceiver : MonoBehaviour
             shatter.Shatter(impactPoint);
         }
 
-        if (currentProperty.breakEffectPrefab != null)
+        if (currentProperty != null && currentProperty.breakEffectPrefab != null)
         {
             Instantiate(currentProperty.breakEffectPrefab, transform.position, Quaternion.identity);
         }
 
         AudioManager.PlayAt(SfxId.ObjectBreak, impactPoint);
         OnAnyShattered?.Invoke();
-        Destroy(gameObject);
+        DisableAfterShatter();
+    }
+
+    private void DisableAfterShatter()
+    {
+        if (objectColliders != null)
+        {
+            for (int i = 0; i < objectColliders.Length; i++)
+            {
+                if (objectColliders[i] != null)
+                {
+                    objectColliders[i].enabled = false;
+                }
+            }
+        }
+
+        if (targetRenderers != null)
+        {
+            for (int i = 0; i < targetRenderers.Length; i++)
+            {
+                if (targetRenderers[i] != null)
+                {
+                    targetRenderers[i].enabled = false;
+                }
+            }
+        }
+    }
+
+    private IEnumerator DespawnAfterShatterRoutine()
+    {
+        yield return null;
+        if (NetworkObject != null && NetworkObject.IsSpawned)
+        {
+            NetworkObject.Despawn(true);
+        }
     }
 }

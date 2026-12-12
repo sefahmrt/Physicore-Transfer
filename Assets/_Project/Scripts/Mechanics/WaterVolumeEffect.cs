@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -286,7 +287,7 @@ public class WaterVolumeEffect : MonoBehaviour
             outline.SetOutline(false);
         }
 
-        if (rb != null)
+        if (HasPhysicsAuthority() && rb != null)
         {
             wasKinematic = rb.isKinematic;
             if (!rb.isKinematic)
@@ -365,7 +366,7 @@ public class WaterVolumeEffect : MonoBehaviour
         RestoreOriginalMaterials();
         RestoreMeshes();
 
-        if (rb != null && !isSolid && (grabbable == null || !grabbable.IsHeld))
+        if (HasPhysicsAuthority() && rb != null && !isSolid && (grabbable == null || !grabbable.IsHeld))
         {
             rb.isKinematic = wasKinematic;
         }
@@ -421,7 +422,7 @@ public class WaterVolumeEffect : MonoBehaviour
             }
         }
 
-        if (rb != null)
+        if (HasPhysicsAuthority() && rb != null)
         {
             if (!solid && !rb.isKinematic)
             {
@@ -539,12 +540,12 @@ public class WaterVolumeEffect : MonoBehaviour
         }
         else if (!held && isSolid)
         {
-            if (rb != null && rb.isKinematic)
+            if (HasPhysicsAuthority() && rb != null && rb.isKinematic)
             {
                 rb.isKinematic = false;
             }
 
-            bool resting = rb == null
+            bool resting = !HasPhysicsAuthority() || rb == null
                 || (rb.linearVelocity.sqrMagnitude < 0.01f && rb.angularVelocity.sqrMagnitude < 0.04f);
             restTimer = resting ? restTimer + Time.deltaTime : 0f;
             if (restTimer > restDelay)
@@ -769,11 +770,36 @@ public class WaterVolumeEffect : MonoBehaviour
         return mesh;
     }
 
+    private static bool HasPhysicsAuthority()
+    {
+        return NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
+    }
+
     private bool EnsurePlayer()
     {
-        if (cachedPlayer == null)
+        if (cachedPlayer == null || (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !cachedPlayer.IsOwner))
         {
-            cachedPlayer = FindAnyObjectByType<FirstPersonController>();
+            cachedPlayer = null;
+            cachedPlayerController = null;
+            cachedPlayerCamera = null;
+
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+            {
+                FirstPersonController[] players = FindObjectsByType<FirstPersonController>();
+                for (int i = 0; i < players.Length; i++)
+                {
+                    if (players[i] != null && players[i].IsOwner)
+                    {
+                        cachedPlayer = players[i];
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                cachedPlayer = FindAnyObjectByType<FirstPersonController>();
+            }
+
             if (cachedPlayer != null)
             {
                 cachedPlayerController = cachedPlayer.GetComponent<CharacterController>();
@@ -1008,6 +1034,11 @@ public class WaterVolumeEffect : MonoBehaviour
         if (isSolid)
         {
             ResolvePlayerOverlap();
+            return;
+        }
+
+        if (!HasPhysicsAuthority())
+        {
             return;
         }
 

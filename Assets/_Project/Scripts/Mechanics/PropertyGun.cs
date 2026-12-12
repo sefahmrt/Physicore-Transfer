@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,7 +11,7 @@ public enum InvalidGunActionType
     MissingInjectTarget
 }
 
-public class PropertyGun : MonoBehaviour
+public class PropertyGun : NetworkBehaviour
 {
     [Header("References")]
     [Tooltip("Nisan isinin cikacagi oyuncu kamerasi.")]
@@ -35,6 +36,7 @@ public class PropertyGun : MonoBehaviour
     [SerializeField] private LayerMask targetMask;
     [Tooltip("Silahta hic ozellik tutulmadiginda cekirdegin alacagi renk.")]
     [SerializeField] private Color emptyCoreColor = new Color(0.2f, 0.2f, 0.25f, 1f);
+    [SerializeField] private PropertyDefinition[] propertyDefinitions;
 
     [Header("Core Transition")]
     [Tooltip("Cekirdek renk gecisinde kullanilacak shader.")]
@@ -120,6 +122,19 @@ public class PropertyGun : MonoBehaviour
     public event Action<string> OnGunPromptChanged;
     public event Action<InvalidGunActionType> OnInvalidGunAction;
 
+    private enum GunActionKind
+    {
+        Absorb,
+        Swap,
+        Release
+    }
+
+    private readonly NetworkVariable<ObjectPropertyType> networkStoredProperty =
+        new NetworkVariable<ObjectPropertyType>(
+            ObjectPropertyType.None,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
     private PropertyDefinition storedProperty;
     private string currentGunPrompt = string.Empty;
     private Vector3 initialLocalPosition;
@@ -187,19 +202,115 @@ public class PropertyGun : MonoBehaviour
             transitionShader = Shader.Find("Puzzy/PropertyTransition");
         }
 
+        PropertyRegistry.RegisterRange(propertyDefinitions);
         InitializeCoreMaterial();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        int weaponLayer = LayerMask.NameToLayer("WeaponViewmodel");
+        if (weaponLayer < 0)
+        {
+            weaponLayer = 8;
+        }
+        SetLayerRecursively(gameObject, IsOwner ? weaponLayer : 0);
+
+        networkStoredProperty.OnValueChanged += HandleNetworkStoredPropertyChanged;
+
+        if (IsServer)
+        {
+            ObjectPropertyType initialType = storedProperty != null ? storedProperty.propertyType : ObjectPropertyType.None;
+            networkStoredProperty.Value = initialType;
+        }
+
+        ApplySyncedCoreVisual(networkStoredProperty.Value);
+
+        if (IsOwner)
+        {
+            InteractionUI.BindLocalPlayer(playerInteraction, this);
+            LevelFlowController.BindLocalPropertyGun(this);
+            TutorialPanelController.BindLocalPlayer(playerController, this);
+            UpdateGunActionPrompt();
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        networkStoredProperty.OnValueChanged -= HandleNetworkStoredPropertyChanged;
+        base.OnNetworkDespawn();
+    }
+
+    private static void SetLayerRecursively(GameObject root, int layer)
+    {
+        if (root == null)
+        {
+            return;
+        }
+
+        root.layer = layer;
+        Transform rootTransform = root.transform;
+        for (int i = 0; i < rootTransform.childCount; i++)
+        {
+            SetLayerRecursively(rootTransform.GetChild(i).gameObject, layer);
+        }
+    }
+
+    private void ApplySyncedCoreVisual(ObjectPropertyType propertyType)
+    {
+        PropertyDefinition resolved = PropertyRegistry.Resolve(propertyType);
+        storedProperty = resolved;
+
+        if (resolved != null)
+        {
+            StartCoreTransition(resolved.propertyColor, coreEmissionStrength, resolved.propertyColor, false, true);
+        }
+        else
+        {
+            StartCoreTransition(emptyCoreColor, 0f, emptyCoreColor, false, true);
+        }
+    }
+
+    private void HandleNetworkStoredPropertyChanged(ObjectPropertyType previousValue, ObjectPropertyType newValue)
+    {
+        storedProperty = PropertyRegistry.Resolve(newValue);
+
+        if (IsOwner)
+        {
+            OnStoredPropertyChanged?.Invoke(storedProperty);
+            UpdateGunActionPrompt();
+            playerInteraction?.RefreshCurrentTargetPrompt();
+        }
     }
 
     private void Start()
     {
-        StartCoreTransition(emptyCoreColor, 0f, emptyCoreColor, false, true);
-        UpdateGunActionPrompt();
+        if (IsSpawned)
+        {
+            ApplySyncedCoreVisual(networkStoredProperty.Value);
+        }
+        else
+        {
+            StartCoreTransition(emptyCoreColor, 0f, emptyCoreColor, false, true);
+        }
+
+        if (!IsSpawned || IsOwner)
+        {
+            UpdateGunActionPrompt();
+        }
     }
 
     private void Update()
     {
-        UpdateWeaponRecoil();
         UpdateCoreTransition();
+
+        if (!IsOwner)
+        {
+            return;
+        }
+
+        UpdateWeaponRecoil();
         UpdateGunActionPrompt();
 
         if (Time.timeScale <= 0f || Cursor.lockState != CursorLockMode.Locked || Mouse.current == null)
@@ -224,6 +335,12 @@ public class PropertyGun : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (!IsOwner)
+        {
+            SetTetherActive(false);
+            return;
+        }
+
         UpdateElectricTether();
     }
 
@@ -234,7 +351,7 @@ public class PropertyGun : MonoBehaviour
         SetTetherActive(false);
     }
 
-    private void OnDestroy()
+    public override void OnDestroy()
     {
         if (runtimeTetherMaterial != null)
         {
@@ -255,6 +372,8 @@ public class PropertyGun : MonoBehaviour
         {
             Destroy(coreMaterial);
         }
+
+        base.OnDestroy();
     }
 
     private void EnsureTetherInitialized()
@@ -863,10 +982,14 @@ public class PropertyGun : MonoBehaviour
 
     private void UpdateWeaponRecoil()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         currentRecoilOffset = Vector3.Lerp(currentRecoilOffset, Vector3.zero, recoilRecoverySpeed * Time.deltaTime);
         currentRecoilPitch = Mathf.Lerp(currentRecoilPitch, 0f, recoilRecoverySpeed * Time.deltaTime);
 
-        // Sallanma, modelin eksenlerinden bagimsiz olarak kamera ekseninde (kamera up) yapilir.
         Quaternion wobble = EvaluateInvalidWobble();
         Vector3 basePosition = initialLocalPosition + currentRecoilOffset;
         Vector3 pivotInParent = initialLocalPosition + initialLocalRotation * wobblePivotLocal;
@@ -877,6 +1000,11 @@ public class PropertyGun : MonoBehaviour
 
     private void TriggerFireFeedback(float fovPunch)
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         currentRecoilPitch = recoilUpAngle;
         currentRecoilOffset = new Vector3(0f, 0.015f, -recoilKickBack);
 
@@ -888,6 +1016,11 @@ public class PropertyGun : MonoBehaviour
 
     private void TryAbsorbOrSwap()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         bool gunHasProperty = storedProperty != null && storedProperty.propertyType != ObjectPropertyType.None;
 
         if (!TryGetTargetReceiver(out PropertyReceiver receiver, out Vector3 hitPoint))
@@ -908,29 +1041,74 @@ public class PropertyGun : MonoBehaviour
             return;
         }
 
-        PropertyDefinition extracted = receiver.ExtractProperty(hitPoint);
-
-        if (storedProperty != null)
+        if (!IsSpawned)
         {
-            receiver.ApplyProperty(storedProperty, hitPoint);
-            AudioManager.Play(SfxId.PropertySwap);
-        }
-        else
-        {
-            AudioManager.Play(SfxId.GunAbsorb);
+            PropertyDefinition extracted = receiver.ExtractProperty(hitPoint);
+
+            if (storedProperty != null)
+            {
+                receiver.ApplyProperty(storedProperty, hitPoint);
+                AudioManager.Play(SfxId.PropertySwap);
+            }
+            else
+            {
+                AudioManager.Play(SfxId.GunAbsorb);
+            }
+
+            storedProperty = extracted;
+            SpawnAbsorbStream(hitPoint, storedProperty.propertyColor);
+            StartCoreTransition(storedProperty.propertyColor, coreEmissionStrength, storedProperty.propertyColor, false);
+            TriggerFireFeedback(absorbFovImpulse);
+            OnStoredPropertyChanged?.Invoke(storedProperty);
+            UpdateGunActionPrompt();
+            playerInteraction?.RefreshCurrentTargetPrompt();
+            return;
         }
 
-        storedProperty = extracted;
-        SpawnAbsorbStream(hitPoint, storedProperty.propertyColor);
-        StartCoreTransition(storedProperty.propertyColor, coreEmissionStrength, storedProperty.propertyColor, false);
-        TriggerFireFeedback(absorbFovImpulse);
-        OnStoredPropertyChanged?.Invoke(storedProperty);
-        UpdateGunActionPrompt();
-        playerInteraction?.RefreshCurrentTargetPrompt();
+        if (receiver.NetworkObject != null && receiver.NetworkObject.IsSpawned)
+        {
+            RequestAbsorbOrSwapServerRpc(receiver.NetworkObject, hitPoint);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void RequestAbsorbOrSwapServerRpc(NetworkObjectReference receiverRef, Vector3 hitPoint)
+    {
+        if (!receiverRef.TryGet(out NetworkObject receiverObject))
+        {
+            return;
+        }
+
+        PropertyReceiver receiver = receiverObject.GetComponent<PropertyReceiver>();
+        if (receiver == null || receiver.IsShattered || !receiver.HasProperty)
+        {
+            return;
+        }
+
+        PropertyDefinition previousGunProp = PropertyRegistry.Resolve(networkStoredProperty.Value);
+        PropertyDefinition extracted = receiver.ExtractPropertyOnServer(hitPoint);
+        if (extracted == null)
+        {
+            return;
+        }
+
+        GunActionKind actionKind = previousGunProp != null ? GunActionKind.Swap : GunActionKind.Absorb;
+        if (previousGunProp != null)
+        {
+            receiver.ApplyPropertyOnServer(previousGunProp, hitPoint, false, false);
+        }
+
+        networkStoredProperty.Value = extracted.propertyType;
+        PlayGunActionEffectsRpc(actionKind, extracted.propertyType, hitPoint);
     }
 
     private void TryInject()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         if (storedProperty == null || storedProperty.propertyType == ObjectPropertyType.None)
         {
             return;
@@ -947,16 +1125,89 @@ public class PropertyGun : MonoBehaviour
             return;
         }
 
-        Color injectedColor = storedProperty.propertyColor;
-        receiver.ApplyProperty(storedProperty, hitPoint);
-        storedProperty = null;
-        AudioManager.Play(SfxId.GunRelease);
-        SpawnReleaseStream(hitPoint, injectedColor);
-        StartCoreTransition(emptyCoreColor, 0f, injectedColor, true);
-        TriggerFireFeedback(injectFovImpulse);
-        OnStoredPropertyChanged?.Invoke(null);
-        UpdateGunActionPrompt();
-        playerInteraction?.RefreshCurrentTargetPrompt();
+        if (!IsSpawned)
+        {
+            Color injectedColor = storedProperty.propertyColor;
+            receiver.ApplyProperty(storedProperty, hitPoint);
+            storedProperty = null;
+            AudioManager.Play(SfxId.GunRelease);
+            SpawnReleaseStream(hitPoint, injectedColor);
+            StartCoreTransition(emptyCoreColor, 0f, injectedColor, true);
+            TriggerFireFeedback(injectFovImpulse);
+            OnStoredPropertyChanged?.Invoke(null);
+            UpdateGunActionPrompt();
+            playerInteraction?.RefreshCurrentTargetPrompt();
+            return;
+        }
+
+        if (receiver.NetworkObject != null && receiver.NetworkObject.IsSpawned)
+        {
+            RequestInjectServerRpc(receiver.NetworkObject, hitPoint);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void RequestInjectServerRpc(NetworkObjectReference receiverRef, Vector3 hitPoint)
+    {
+        if (!receiverRef.TryGet(out NetworkObject receiverObject))
+        {
+            return;
+        }
+
+        PropertyReceiver receiver = receiverObject.GetComponent<PropertyReceiver>();
+        if (receiver == null || receiver.IsShattered || receiver.HasProperty)
+        {
+            return;
+        }
+
+        ObjectPropertyType gunType = networkStoredProperty.Value;
+        PropertyDefinition gunProp = PropertyRegistry.Resolve(gunType);
+        if (gunProp == null)
+        {
+            return;
+        }
+
+        receiver.ApplyPropertyOnServer(gunProp, hitPoint, false, false);
+        networkStoredProperty.Value = ObjectPropertyType.None;
+        PlayGunActionEffectsRpc(GunActionKind.Release, gunType, hitPoint);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void PlayGunActionEffectsRpc(GunActionKind actionKind, ObjectPropertyType actionPropertyType, Vector3 hitPoint)
+    {
+        PropertyDefinition resolved = PropertyRegistry.Resolve(actionPropertyType);
+        Color effectColor = resolved != null ? resolved.propertyColor : emptyCoreColor;
+
+        if (actionKind == GunActionKind.Release)
+        {
+            SpawnReleaseStream(hitPoint, effectColor);
+            StartCoreTransition(emptyCoreColor, 0f, effectColor, true);
+
+            if (IsOwner)
+            {
+                AudioManager.Play(SfxId.GunRelease);
+                TriggerFireFeedback(injectFovImpulse);
+            }
+            else
+            {
+                AudioManager.PlayAt(SfxId.GunRelease, GetMuzzleWorldPosition());
+            }
+            return;
+        }
+
+        SfxId sfx = actionKind == GunActionKind.Swap ? SfxId.PropertySwap : SfxId.GunAbsorb;
+        SpawnAbsorbStream(hitPoint, effectColor);
+        StartCoreTransition(effectColor, coreEmissionStrength, effectColor, false);
+
+        if (IsOwner)
+        {
+            AudioManager.Play(sfx);
+            TriggerFireFeedback(absorbFovImpulse);
+        }
+        else
+        {
+            AudioManager.PlayAt(sfx, GetMuzzleWorldPosition());
+        }
     }
 
     private Vector3 ResolveWobblePivotWorld()
@@ -966,7 +1217,6 @@ public class PropertyGun : MonoBehaviour
             return invalidFeedbackPivot.position;
         }
 
-        // Namlu ucu (muzzlePoint) ile silahin arka noktasinin tam ortasi sabit eksen olur.
         if (muzzlePoint != null)
         {
             Vector3 backPoint = coreBackPoint != null ? coreBackPoint.position : transform.position;
@@ -1049,7 +1299,6 @@ public class PropertyGun : MonoBehaviour
             RaycastHit hit = hitBuffer[i];
             PropertyReceiver candidate = hit.collider.GetComponentInParent<PropertyReceiver>();
 
-            // Manuel trigger'da PropertyReceiver yoksa isin arkasindaki nesnelere gecmeye devam eder
             if (hit.collider.isTrigger && candidate == null)
             {
                 continue;
@@ -1062,7 +1311,6 @@ public class PropertyGun : MonoBehaviour
                 return true;
             }
 
-            // Kati (non-trigger) ve PropertyReceiver olmayan bir engel varsa arkasini kapatir
             return false;
         }
 
