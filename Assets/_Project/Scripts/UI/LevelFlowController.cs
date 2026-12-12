@@ -1,4 +1,5 @@
 using TMPro;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -97,6 +98,8 @@ public class LevelFlowController : MonoBehaviour
     private bool isPaused;
     private bool isCompleted;
 
+    public bool IsPaused => isPaused;
+
     private static string savedCheckpointScene;
     private static Vector3 savedCheckpointPosition;
     private static Quaternion savedCheckpointRotation;
@@ -108,10 +111,7 @@ public class LevelFlowController : MonoBehaviour
         Time.timeScale = 1f;
         RuntimeUIBuilder.EnsureEventSystem();
 
-        if (playerController == null)
-        {
-            playerController = FindAnyObjectByType<FirstPersonController>();
-        }
+        ResolveLocalPlayerController();
 
         if (propertyGun == null)
         {
@@ -186,10 +186,11 @@ public class LevelFlowController : MonoBehaviour
     {
         Time.timeScale = 1f;
 
-        if (playerController != null)
+        FirstPersonController localPlayer = ResolveLocalPlayerController();
+        if (localPlayer != null)
         {
-            playerController.AllowEscapeCursorToggle = false;
-            playerController.SetCursorLock(true);
+            localPlayer.AllowEscapeCursorToggle = false;
+            localPlayer.SetCursorLock(true);
         }
 
         HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
@@ -521,11 +522,50 @@ public class LevelFlowController : MonoBehaviour
         savedCheckpointScene = null;
     }
 
+    private bool IsMultiplayerActive()
+    {
+        return NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+    }
+
+    private FirstPersonController ResolveLocalPlayerController()
+    {
+        if (IsMultiplayerActive())
+        {
+            if (playerController != null && playerController.IsOwner)
+            {
+                playerController.AllowEscapeCursorToggle = false;
+                return playerController;
+            }
+
+            FirstPersonController[] controllers = FindObjectsByType<FirstPersonController>();
+            for (int i = 0; i < controllers.Length; i++)
+            {
+                if (controllers[i] != null && controllers[i].IsOwner)
+                {
+                    playerController = controllers[i];
+                    playerController.AllowEscapeCursorToggle = false;
+                    return playerController;
+                }
+            }
+
+            playerController = null;
+            return null;
+        }
+
+        if (playerController == null)
+        {
+            playerController = FindAnyObjectByType<FirstPersonController>();
+        }
+
+        return playerController;
+    }
+
     public void RespawnPlayer()
     {
-        if (playerController != null)
+        FirstPersonController localPlayer = ResolveLocalPlayerController();
+        if (localPlayer != null)
         {
-            playerController.TeleportTo(activeSpawnPosition, activeSpawnRotation);
+            localPlayer.TeleportTo(activeSpawnPosition, activeSpawnRotation);
         }
     }
 
@@ -546,16 +586,17 @@ public class LevelFlowController : MonoBehaviour
         }
 
         isPaused = paused;
-        Time.timeScale = paused ? 0f : 1f;
+        Time.timeScale = IsMultiplayerActive() ? 1f : (paused ? 0f : 1f);
 
         if (pausePanel != null)
         {
             pausePanel.SetActive(paused);
         }
 
-        if (playerController != null)
+        FirstPersonController localPlayer = ResolveLocalPlayerController();
+        if (localPlayer != null)
         {
-            playerController.SetCursorLock(!paused);
+            localPlayer.SetCursorLock(!paused);
         }
         else
         {
@@ -578,7 +619,7 @@ public class LevelFlowController : MonoBehaviour
             MainMenuController.UnlockLevel(levelNumber + 1);
         }
         isPaused = false;
-        Time.timeScale = 0f;
+        Time.timeScale = IsMultiplayerActive() ? 1f : 0f;
 
         if (pausePanel != null)
         {
@@ -628,9 +669,10 @@ public class LevelFlowController : MonoBehaviour
             completePanel.SetActive(true);
         }
 
-        if (playerController != null)
+        FirstPersonController localPlayer = ResolveLocalPlayerController();
+        if (localPlayer != null)
         {
-            playerController.SetCursorLock(false);
+            localPlayer.SetCursorLock(false);
         }
         else
         {

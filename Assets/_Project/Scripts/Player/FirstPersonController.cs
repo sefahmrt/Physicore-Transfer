@@ -192,7 +192,16 @@ public class FirstPersonController : NetworkBehaviour
         SetLocalCameraAndAudioEnabled(IsOwner);
         if (IsOwner)
         {
-            SetCursorLock(true);
+            LevelFlowController flowController = FindAnyObjectByType<LevelFlowController>();
+            if (flowController != null)
+            {
+                AllowEscapeCursorToggle = false;
+                SetCursorLock(!flowController.IsPaused);
+            }
+            else
+            {
+                SetCursorLock(true);
+            }
             ApplyControlsSettings();
         }
     }
