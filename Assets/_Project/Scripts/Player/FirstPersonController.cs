@@ -1,8 +1,9 @@
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController))]
-public class FirstPersonController : MonoBehaviour
+public class FirstPersonController : NetworkBehaviour
 {
     [Header("Movement Settings")]
     [Tooltip("Oyuncunun normal yurume hizi.")]
@@ -148,6 +149,8 @@ public class FirstPersonController : MonoBehaviour
     private float speedBoostSfxCooldown;
     private float swimStrokeTimer;
     private bool isOnSlippery;
+    private Camera[] playerCameras;
+    private AudioListener playerAudioListener;
 
     public bool IsLookLocked
     {
@@ -172,14 +175,58 @@ public class FirstPersonController : MonoBehaviour
         characterController = GetComponent<CharacterController>();
         if (playerCamera == null && cameraHolder != null)
         {
-            playerCamera = cameraHolder.GetComponentInChildren<Camera>();
+            playerCamera = cameraHolder.GetComponentInChildren<Camera>(true);
         }
         if (cameraHolder != null)
         {
             defaultCameraLocalPos = cameraHolder.localPosition;
         }
-        SetCursorLock(true);
-        ApplyControlsSettings();
+        playerCameras = GetComponentsInChildren<Camera>(true);
+        playerAudioListener = GetComponentInChildren<AudioListener>(true);
+        SetLocalCameraAndAudioEnabled(false);
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        SetLocalCameraAndAudioEnabled(IsOwner);
+        if (IsOwner)
+        {
+            SetCursorLock(true);
+            ApplyControlsSettings();
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (IsOwner)
+        {
+            AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
+            AudioManager.SetLoop(SfxId.WaterUnderwaterLoop, false);
+        }
+        base.OnNetworkDespawn();
+    }
+
+    private void SetLocalCameraAndAudioEnabled(bool isLocalOwner)
+    {
+        if (playerCameras != null)
+        {
+            for (int i = 0; i < playerCameras.Length; i++)
+            {
+                if (playerCameras[i] != null)
+                {
+                    playerCameras[i].enabled = isLocalOwner;
+                }
+            }
+        }
+        if (playerCamera != null)
+        {
+            playerCamera.enabled = isLocalOwner;
+        }
+        if (playerAudioListener != null)
+        {
+            playerAudioListener.enabled = isLocalOwner;
+        }
     }
 
     private void OnEnable()
@@ -206,6 +253,11 @@ public class FirstPersonController : MonoBehaviour
 
     private void Update()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         if (AllowEscapeCursorToggle)
         {
             HandleCursorToggle();
@@ -783,6 +835,11 @@ public class FirstPersonController : MonoBehaviour
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         if (hit.normal.y < 0.35f)
         {
             return;
@@ -879,6 +936,11 @@ public class FirstPersonController : MonoBehaviour
 
     public void SetCursorLock(bool locked)
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         isCursorLocked = locked;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
