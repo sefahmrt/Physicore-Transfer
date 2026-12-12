@@ -1,6 +1,6 @@
-# Puzzy — Proje Kuralları ve Çalışma Rehberi (`GEMINI.md`)
+﻿# Physicore-Transfer — Proje Kuralları ve Çalışma Rehberi (`GEMINI.md`)
 
-Bu dosya, Antigravity / Gemini tabanlı yapay zeka asistanlarının `C:\Users\sefo\Puzzy` projesinde çalışırken uyması gereken **zorunlu** kuralları, token/kredi koruma kısıtlarını ve tasarım standartlarını tanımlar.
+Bu dosya, Antigravity / Gemini tabanlı yapay zeka asistanlarının `C:\Users\sefo\Physicore-Transfer` projesinde çalışırken uyması gereken **zorunlu** kuralları, token/kredi koruma kısıtlarını ve tasarım standartlarını tanımlar.
 
 ---
 
@@ -8,8 +8,8 @@ Bu dosya, Antigravity / Gemini tabanlı yapay zeka asistanlarının `C:\Users\se
 
 - **Tam Proje Taraması Yasak:** Proje genelinde `find_by_name`, `list_dir`, `grep_search`, `codebase_search` veya `find_in_files` araçlarını **KESİNLİKLE ÇAĞIRMA**.
 - **Göreve Göre Hafıza Dosyası Oku:**
-  - **C# Script Yazımı / Hata Ayıklama Görevlerinde:** Yalnızca `C:\Users\sefo\Puzzy\puzzy_project_memory.md` ve `C:\Users\sefo\Puzzy\Puzzy_Scripts.md` dosyalarını oku.
-  - **Sahne Mimarisi ve Level Design Görevlerinde:** Yalnızca `C:\Users\sefo\Puzzy\puzzy_project_memory.md` ve `C:\Users\sefo\Puzzy\level_design_principles.md` dosyalarını oku. **`Puzzy_Scripts.md` veya `.cs` kaynak kodlarını KESİNLİKLE okuma.**
+  - **C# Script Yazımı / Hata Ayıklama Görevlerinde:** Yalnızca `C:\Users\sefo\Physicore-Transfer\Physicore-Transfer_project_memory.md` ve `C:\Users\sefo\Physicore-Transfer\Physicore-Transfer_Scripts.md` dosyalarını oku.
+  - **Sahne Mimarisi ve Level Design Görevlerinde:** Yalnızca `C:\Users\sefo\Physicore-Transfer\Physicore-Transfer_project_memory.md` ve `C:\Users\sefo\Physicore-Transfer\level_design_principles.md` dosyalarını oku. **`Physicore-Transfer_Scripts.md` veya `.cs` kaynak kodlarını KESİNLİKLE okuma.**
 - **Sahne Dosyalarını YAML Olarak Okuma:** `.unity` sahne dosyalarını kesinlikle düz metin/YAML olarak açıp okuma; sahneye yalnızca Unity MCP `open_scene` aracı üzerinden eriş.
 - **Gereksiz Klasörleri Açma:** `Library/`, `Temp/`, `Logs/`, `UserSettings/`, `Obj/`, `Build/` klasörlerini ve kullanıcının açıkça belirtmediği sahne/script dosyalarını okuma.
 - **Doğrudan Hedef Odaklı Çalış:** Sadece kullanıcının promptunda adı geçen sahne, prefab veya C# script dosyalarını aç ve düzenle.

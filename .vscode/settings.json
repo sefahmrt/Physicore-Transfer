@@ -1,44 +1,44 @@
 {
-  "files.associations": {
-    "*.shader": "hlsl",
-    "*.compute": "hlsl",
-    "*.cginc": "hlsl",
-    "*.hlsl": "hlsl",
-    "*.asmdef": "json",
-    "*.asmref": "json",
-    "*.inputactions": "json"
-  },
-  "files.exclude": {
-    "**/.git": true,
-    "**/.DS_Store": true,
-    "**/Library": true,
-    "**/Temp": true,
-    "**/Logs": true,
-    "**/UserSettings": true,
-    "**/obj": true,
-    "**/*.meta": false
-  },
-  "search.exclude": {
-    "**/Library": true,
-    "**/Temp": true,
-    "**/Logs": true,
-    "**/Packages": true,
-    "**/*.asset": true,
-    "**/*.unity": true,
-    "**/*.prefab": true
-  },
-  "csharp.maxProjectFileCountForDiagnosticAnalysis": 10000,
-  "omnisharp.enableRoslynAnalyzers": true,
-  "omnisharp.enableDecompilationSupport": true,
-  "editor.formatOnSave": true,
-  "editor.formatOnType": true,
-  "editor.tabSize": 4,
-  "editor.insertSpaces": true,
-  "editor.rulers": [120],
-  "[meta]": {
-    "editor.formatOnSave": false
-  },
-  "dotnet.defaultSolution": "Puzzy.slnx",
-  "dotnet.completion.showCompletionItemsFromUnimportedNamespaces": true,
-  "dotnet.codeLens.enableReferencesCodeLens": true
+    "files.associations": {
+        "*.shader": "hlsl",
+        "*.compute": "hlsl",
+        "*.cginc": "hlsl",
+        "*.hlsl": "hlsl",
+        "*.asmdef": "json",
+        "*.asmref": "json",
+        "*.inputactions": "json"
+    },
+    "files.exclude": {
+        "**/.git": true,
+        "**/.DS_Store": true,
+        "**/Library": true,
+        "**/Temp": true,
+        "**/Logs": true,
+        "**/UserSettings": true,
+        "**/obj": true,
+        "**/*.meta": false
+    },
+    "search.exclude": {
+        "**/Library": true,
+        "**/Temp": true,
+        "**/Logs": true,
+        "**/Packages": true,
+        "**/*.asset": true,
+        "**/*.unity": true,
+        "**/*.prefab": true
+    },
+    "csharp.maxProjectFileCountForDiagnosticAnalysis": 10000,
+    "omnisharp.enableRoslynAnalyzers": true,
+    "omnisharp.enableDecompilationSupport": true,
+    "editor.formatOnSave": true,
+    "editor.formatOnType": true,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "editor.rulers": [120],
+    "[meta]": {
+        "editor.formatOnSave": false
+    },
+    "dotnet.defaultSolution": "Physicore-Transfer.slnx",
+    "dotnet.completion.showCompletionItemsFromUnimportedNamespaces": true,
+    "dotnet.codeLens.enableReferencesCodeLens": true
 }

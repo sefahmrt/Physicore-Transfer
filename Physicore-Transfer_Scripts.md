@@ -1,4 +1,4 @@
-# Physicore: Transfer — Tüm Proje Scriptleri (`Puzzy_Scripts.md`)
+﻿# Physicore: Transfer — Tüm Proje Scriptleri (`Physicore-Transfer_Scripts.md`)
 
 - **Son Güncelleme Tarihi:** 11 Aralık 2026 (`2026-12-11`)
 - **Kaynak Dizin:** `Assets/_Project/Scripts/`
@@ -465,7 +465,7 @@ public enum Language
 
 public class LocalizationManager : MonoBehaviour
 {
-    private const string LanguagePrefKey = "Puzzy_Language";
+    private const string LanguagePrefKey = "Physicore-Transfer_Language";
     private static readonly CultureInfo TurkishCulture = new CultureInfo("tr-TR");
 
     private static LocalizationManager instance;
@@ -843,30 +843,30 @@ using UnityEngine.SceneManagement;
 
 public static class SettingsManager
 {
-    private const string DisplayModeKey = "Puzzy_DisplayMode";
-    private const string ResWidthKey = "Puzzy_ResWidth";
-    private const string ResHeightKey = "Puzzy_ResHeight";
-    private const string VSyncKey = "Puzzy_VSync";
-    private const string FpsLimitKey = "Puzzy_FpsLimit";
-    private const string QualityLevelKey = "Puzzy_QualityLevel";
-    private const string MasterVolumeKey = "Puzzy_MasterVolume";
-    private const string SfxVolumeKey = "Puzzy_SfxVolume";
-    private const string MusicVolumeKey = "Puzzy_MusicVolume";
-    private const string MouseSensitivityKey = "Puzzy_MouseSensitivity";
-    private const string InvertYKey = "Puzzy_InvertY";
-    private const string BaseFovKey = "Puzzy_BaseFov";
-    private const string DynamicFovKey = "Puzzy_DynamicFov";
-    private const string BrightnessKey = "Puzzy_Brightness";
-    private const string SprintModeKey = "Puzzy_SprintMode";
-    private const string HeadBobKey = "Puzzy_HeadBob";
-    private const string CrosshairShapeKey = "Puzzy_CrosshairShape";
-    private const string CrosshairSizeKey = "Puzzy_CrosshairSize";
-    private const string CrosshairColorKey = "Puzzy_CrosshairColor";
-    private const string HudVisibleKey = "Puzzy_HudVisible";
-    private const string HudScaleKey = "Puzzy_HudScale";
+    private const string DisplayModeKey = "Physicore-Transfer_DisplayMode";
+    private const string ResWidthKey = "Physicore-Transfer_ResWidth";
+    private const string ResHeightKey = "Physicore-Transfer_ResHeight";
+    private const string VSyncKey = "Physicore-Transfer_VSync";
+    private const string FpsLimitKey = "Physicore-Transfer_FpsLimit";
+    private const string QualityLevelKey = "Physicore-Transfer_QualityLevel";
+    private const string MasterVolumeKey = "Physicore-Transfer_MasterVolume";
+    private const string SfxVolumeKey = "Physicore-Transfer_SfxVolume";
+    private const string MusicVolumeKey = "Physicore-Transfer_MusicVolume";
+    private const string MouseSensitivityKey = "Physicore-Transfer_MouseSensitivity";
+    private const string InvertYKey = "Physicore-Transfer_InvertY";
+    private const string BaseFovKey = "Physicore-Transfer_BaseFov";
+    private const string DynamicFovKey = "Physicore-Transfer_DynamicFov";
+    private const string BrightnessKey = "Physicore-Transfer_Brightness";
+    private const string SprintModeKey = "Physicore-Transfer_SprintMode";
+    private const string HeadBobKey = "Physicore-Transfer_HeadBob";
+    private const string CrosshairShapeKey = "Physicore-Transfer_CrosshairShape";
+    private const string CrosshairSizeKey = "Physicore-Transfer_CrosshairSize";
+    private const string CrosshairColorKey = "Physicore-Transfer_CrosshairColor";
+    private const string HudVisibleKey = "Physicore-Transfer_HudVisible";
+    private const string HudScaleKey = "Physicore-Transfer_HudScale";
 
     // PropertyTransition shader'indaki ortam isigi bu global degerle carpilir.
-    private static readonly int BrightnessShaderId = Shader.PropertyToID("_PuzzyBrightness");
+    private static readonly int BrightnessShaderId = Shader.PropertyToID("_Physicore-TransferBrightness");
 
     public const float DefaultMasterVolume = 1f;
     public const float DefaultSfxVolume = 1f;
@@ -2322,7 +2322,7 @@ public enum ObjectPropertyType
     Water
 }
 
-[CreateAssetMenu(fileName = "NewPropertyDefinition", menuName = "Puzzy/Property Definition")]
+[CreateAssetMenu(fileName = "NewPropertyDefinition", menuName = "Physicore-Transfer/Property Definition")]
 public class PropertyDefinition : ScriptableObject
 {
     [Tooltip("Ozelligin oyun icindeki davranis turu.")]
@@ -2560,7 +2560,7 @@ public class PropertyGun : MonoBehaviour
 
         if (transitionShader == null)
         {
-            transitionShader = Shader.Find("Puzzy/PropertyTransition");
+            transitionShader = Shader.Find("Physicore-Transfer/PropertyTransition");
         }
 
         InitializeCoreMaterial();
@@ -3533,7 +3533,7 @@ public class PropertyReceiver : MonoBehaviour
 
         if (transitionShader == null)
         {
-            transitionShader = Shader.Find("Puzzy/PropertyTransition");
+            transitionShader = Shader.Find("Physicore-Transfer/PropertyTransition");
         }
 
         CacheMaterialSlots();
@@ -3975,7 +3975,7 @@ public class RespawnableObject : MonoBehaviour
 ```csharp
 using UnityEngine;
 
-[CreateAssetMenu(fileName = "DefaultShatterConfig", menuName = "Puzzy/Shatter Config")]
+[CreateAssetMenu(fileName = "DefaultShatterConfig", menuName = "Physicore-Transfer/Shatter Config")]
 public class ShatterConfig : ScriptableObject
 {
     [Header("Pieces")]
@@ -5154,7 +5154,7 @@ public class WaterVolumeEffect : MonoBehaviour
 
         if (waterShader == null)
         {
-            waterShader = Shader.Find("Puzzy/StylizedWater");
+            waterShader = Shader.Find("Physicore-Transfer/StylizedWater");
         }
 
         originalTriggerStates = new bool[volumeColliders.Length];
@@ -8550,7 +8550,7 @@ public class LevelFlowController : MonoBehaviour
 
             if (levelNumber >= 1)
             {
-                string bestKey = "Puzzy_BestTime_" + levelNumber;
+                string bestKey = "Physicore-Transfer_BestTime_" + levelNumber;
                 float previousBest = PlayerPrefs.GetFloat(bestKey, 0f);
                 bool isNewRecord = previousBest <= 0f || elapsedSeconds < previousBest;
                 float bestToShow = isNewRecord ? elapsedSeconds : previousBest;
@@ -8680,7 +8680,7 @@ using UnityEngine.UI;
 
 public class MainMenuController : MonoBehaviour
 {
-    public const string UnlockedLevelPrefKey = "Puzzy_UnlockedLevel";
+    public const string UnlockedLevelPrefKey = "Physicore-Transfer_UnlockedLevel";
     private const int CardsPerPage = 3;
 
     [Serializable]
@@ -8807,7 +8807,7 @@ public class MainMenuController : MonoBehaviour
         int maxLevels = Mathf.Max(10, levels != null ? levels.Length : 0);
         for (int i = 1; i <= maxLevels; i++)
         {
-            PlayerPrefs.DeleteKey("Puzzy_BestTime_" + i);
+            PlayerPrefs.DeleteKey("Physicore-Transfer_BestTime_" + i);
         }
         PlayerPrefs.Save();
         currentPageIndex = 0;
