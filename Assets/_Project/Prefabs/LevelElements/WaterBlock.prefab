@@ -1,0 +1,170 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &6554511438123875886
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1017494330204567647, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_Name
+      value: WaterBlock
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2997595343882732046, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8340923636585052722, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      propertyPath: infiniteSource
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1017494330204567647, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9188764145359480362}
+    - targetCorrespondingSourceObject: {fileID: 1017494330204567647, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2340325929622357990}
+  m_SourcePrefab: {fileID: 100100000, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+--- !u!1 &6118299381927675505 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1017494330204567647, guid: 8617415719de07a4ab8aba99ba1f6d76, type: 3}
+  m_PrefabInstance: {fileID: 6554511438123875886}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &9188764145359480362
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6118299381927675505}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a7e9f2bf0692c1438538b2a6cda58a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaterVolumeEffect
+  enableWaterTransition: 1
+  waterTransitionDuration: 0.45
+  collisionSquashGain: 0.055
+  maxCollisionSquash: 0.38
+  deformSpringStiffness: 95
+  deformSpringDamping: 7.5
+  restingSpreadSquash: 0.08
+  waterShader: {fileID: 4800000, guid: a361566e584af8d4f8e9b31618aa5337, type: 3}
+  shallowColor: {r: 0.15, g: 0.78, b: 0.95, a: 0.42}
+  deepColor: {r: 0.04, g: 0.35, b: 0.68, a: 0.68}
+  foamColor: {r: 0.85, g: 0.97, b: 1, a: 0.85}
+  underwaterTint: {r: 0.08, g: 0.52, b: 0.78, a: 0.28}
+  quadraticDrag: 0.6
+  verticalDamping: 1.4
+  massAffectsBuoyancy: 0
+  waterDensity: 10
+  settleSpeed: 0.15
+  settleDamping: 6
+  splashEnergyReference: 60
+  playerSplashMass: 8
+  minSplashSpeed: 1
+  maxSplashHeight: 1
+  splashAgitationGain: 0.9
+  agitationDecay: 1.8
+  exitSplashScale: 0.5
+  rippleSpeed: 2.4
+  rippleFrequency: 8
+  rippleDecay: 1.2
+  rippleSpread: 0.9
+  rippleSharpness: 2.4
+  rippleLifetime: 3.5
+  sloshStiffness: 60
+  sloshDamping: 4
+  sloshResponse: 0.6
+  maxSlosh: 0.18
+  tiltSlosh: 0.3
+  rotationSloshCoupling: 0.5
+  carryLinearAgitation: 0.04
+  carryAngularAgitation: 0.05
+  pickupSloshKick: 0.5
+  pickupAgitation: 0.35
+  restDelay: 0.4
+  meshSubdivisions: 3
+--- !u!114 &2340325929622357990
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6118299381927675505}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7556a9e3b0ebaa84d942c321b4c41e90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShatterEffect
+  overrideGlobalConfig: 0
+  maxPieces: 12
+  pieceScaleMultiplier: 1
+  pieceMass: 0.25
+  useVolumeBasedMass: 1
+  disablePieceCollisionWithPlayer: 1
+  ignoreDynamicRigidbodies: 1
+  explosionForce: 1.6
+  explosionRadius: 1.8
+  upwardModifier: 0.25
+  torqueMultiplier: 0.6
+  speedVariation: 0.25
+  inheritVelocity: 0.8
+  bounciness: 0.2
+  friction: 0.6
+  pieceLifetime: 1.4
+  shrinkDuration: 0.4

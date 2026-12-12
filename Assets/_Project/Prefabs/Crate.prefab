@@ -81,6 +81,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
+      propertyPath: m_Icon
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       propertyPath: m_Name
       value: Crate
       objectReference: {fileID: 0}
@@ -133,6 +137,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5157817927021387425}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 447395533400744205}
   m_SourcePrefab: {fileID: 100100000, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}
 --- !u!1 &6737592020715148357 stripped
 GameObject:
@@ -276,6 +283,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a7e9f2bf0692c1438538b2a6cda58a1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WaterVolumeEffect
+  enableWaterTransition: 0
   waterTransitionDuration: 0.45
   collisionSquashGain: 0.11
   maxCollisionSquash: 0.42
@@ -318,6 +326,35 @@ MonoBehaviour:
   pickupAgitation: 0.6
   restDelay: 0.4
   meshSubdivisions: 3
+--- !u!114 &447395533400744205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6737592020715148357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7556a9e3b0ebaa84d942c321b4c41e90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShatterEffect
+  overrideGlobalConfig: 0
+  maxPieces: 12
+  pieceScaleMultiplier: 1
+  pieceMass: 0.25
+  useVolumeBasedMass: 1
+  disablePieceCollisionWithPlayer: 1
+  ignoreDynamicRigidbodies: 1
+  explosionForce: 1.6
+  explosionRadius: 1.8
+  upwardModifier: 0.25
+  torqueMultiplier: 0.6
+  speedVariation: 0.25
+  inheritVelocity: 0.8
+  bounciness: 0.2
+  friction: 0.6
+  pieceLifetime: 1.4
+  shrinkDuration: 0.4
 --- !u!1 &7632696346486313713 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -5139419662071907355, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}

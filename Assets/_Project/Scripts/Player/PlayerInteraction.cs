@@ -321,7 +321,7 @@ public class PlayerInteraction : MonoBehaviour
     {
         if (heldObject != null)
         {
-            heldObject.Drop();
+            heldObject.Drop(playSound: false);
             heldObject = null;
         }
 

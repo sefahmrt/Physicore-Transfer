@@ -110,13 +110,13 @@ public class WaterVolumeEffect : MonoBehaviour
     [Tooltip("Carpma halkalarinin dalga sikligi (frekansi).")]
     [SerializeField] private float rippleFrequency = 8f;
     [Tooltip("Carpma halkalarinin zamana bagli sonumlenme hizi.")]
-    [SerializeField] private float rippleDecay = 1.5f;
+    [SerializeField] private float rippleDecay = 1.2f;
     [Tooltip("Carpma halkalarinin merkezden uzaklastikca zayiflama orani.")]
-    [SerializeField] private float rippleSpread = 1.2f;
+    [SerializeField] private float rippleSpread = 0.9f;
     [Tooltip("Carpma dalga paketinin keskinlik ve genislik katsayisi.")]
     [SerializeField] private float rippleSharpness = 2.4f;
     [Tooltip("Bir sicrama halkasinin sahnede aktif kalma suresi (sn).")]
-    [SerializeField] private float rippleLifetime = 3f;
+    [SerializeField] private float rippleLifetime = 3.5f;
 
     [Header("Calkalanma")]
     [Tooltip("Calkalanan suyun merkez konumuna geri donme yay sertligi.")]
@@ -174,6 +174,7 @@ public class WaterVolumeEffect : MonoBehaviour
     private bool isWaterActive;
     private bool isPlayerInside;
     private bool ignoringPlayer;
+    private float nextBodySplashSfxTime;
 
     private HashSet<Rigidbody> processedBodies = new HashSet<Rigidbody>();
     private HashSet<Rigidbody> previousBodies = new HashSet<Rigidbody>();
@@ -395,6 +396,11 @@ public class WaterVolumeEffect : MonoBehaviour
         if (!isWaterActive)
         {
             return;
+        }
+
+        if (!isSolid)
+        {
+            AudioManager.PlayAt(SfxId.WaterSolidify, transform.position);
         }
 
         SetSolid(true);
@@ -858,6 +864,15 @@ public class WaterVolumeEffect : MonoBehaviour
                 }
             }
 
+            if (overlaps)
+            {
+                AudioManager.Play(SfxId.WaterSplashIn);
+            }
+            else if (velocity.y > 1.8f)
+            {
+                AudioManager.Play(SfxId.WaterSplashOut);
+            }
+
             isPlayerInside = overlaps;
             cachedPlayer.SetWaterState(isPlayerInside, isPlayerInside ? receiver.CurrentProperty : null,
                 hasSurface ? playerSurfaceY : float.NaN);
@@ -1064,28 +1079,35 @@ public class WaterVolumeEffect : MonoBehaviour
             return;
         }
 
-        RegisterSplash(new Vector3(com.x, baseY, com.z), body.mass, body.linearVelocity, normal);
+        Vector3 splashPoint = new Vector3(com.x, baseY, com.z);
+        float strength = RegisterSplash(splashPoint, body.mass, body.linearVelocity, normal);
+        if (strength > 0f && Time.time >= nextBodySplashSfxTime)
+        {
+            AudioManager.PlayAt(SfxId.WaterSplashIn, splashPoint, Mathf.Clamp(strength, 0.35f, 1f));
+            nextBodySplashSfxTime = Time.time + 0.12f;
+        }
     }
 
-    private void RegisterSplash(Vector3 surfacePoint, float mass, Vector3 velocity, Vector3 normal)
+    private float RegisterSplash(Vector3 surfacePoint, float mass, Vector3 velocity, Vector3 normal)
     {
         float inward = Mathf.Max(0f, Vector3.Dot(velocity, -normal));
         Vector3 tangential = Vector3.ProjectOnPlane(velocity, normal);
         float speed = Mathf.Sqrt(inward * inward + tangential.sqrMagnitude * 0.09f);
         if (speed < minSplashSpeed)
         {
-            return;
+            return 0f;
         }
 
         float energy = 0.5f * mass * speed * speed;
         float strength = 1f - Mathf.Exp(-energy / Mathf.Max(splashEnergyReference, 0.01f));
         if (strength < 0.03f)
         {
-            return;
+            return 0f;
         }
 
         AddSplash(surfacePoint, Mathf.Lerp(0.015f, maxSplashHeight, strength));
         impactAgitation = Mathf.Min(1f, impactAgitation + strength * splashAgitationGain);
+        return strength;
     }
 
     private void AddSplash(Vector3 worldPoint, float amplitude)
@@ -1356,7 +1378,7 @@ public class WaterVolumeEffect : MonoBehaviour
             + w.x * WavePattern(surfacePoint.z, surfacePoint.y, t)
             + w.z * WavePattern(surfacePoint.x, surfacePoint.y, t);
 
-        float topWeight = 0.35f + 0.65f * Mathf.Clamp01(n.y);
+        float topWeight = 0.6f + 0.4f * Mathf.Clamp01(n.y);
         float displacement = pattern * waveStrength * (1f + currentAgitation * 1.5f)
             + EvaluateSplashes(surfacePoint, t) * topWeight;
 

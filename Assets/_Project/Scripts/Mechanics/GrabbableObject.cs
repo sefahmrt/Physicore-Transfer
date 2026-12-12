@@ -148,8 +148,6 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         else if (interactor != null)
         {
             PickUpAtPoint(interactor.PlayerCameraTransform, objectRigidbody.worldCenterOfMass, interactor.PlayerCollider);
-            AudioManager.Play(SfxId.ObjectGrab);
-            OnAnyGrabbed?.Invoke();
         }
     }
 
@@ -207,7 +205,14 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         objectRigidbody.linearDamping = 0f;
         objectRigidbody.angularDamping = 0f;
         objectRigidbody.maxAngularVelocity = Mathf.Max(previousMaxAngularVelocity, maxAngularSpeed);
+
+        AudioManager.Play(SfxId.ObjectGrab);
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, true);
+        OnAnyGrabbed?.Invoke();
     }
+
+    private float rotateTickAccumulator;
+    private float nextRotateTickTime;
 
     public void AddManualRotation(Vector2 mouseDelta)
     {
@@ -219,11 +224,28 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         Quaternion yaw = Quaternion.AngleAxis(-mouseDelta.x * manualRotateSpeed, Vector3.up);
         Quaternion pitch = Quaternion.AngleAxis(mouseDelta.y * manualRotateSpeed, Vector3.right);
         relativeRotationToCamera = (yaw * pitch * relativeRotationToCamera).normalized;
+
+        rotateTickAccumulator += mouseDelta.magnitude;
+        if (rotateTickAccumulator >= 18f && Time.unscaledTime >= nextRotateTickTime)
+        {
+            rotateTickAccumulator = 0f;
+            nextRotateTickTime = Time.unscaledTime + 0.06f;
+            AudioManager.Play(SfxId.ObjectRotateTick);
+        }
     }
 
-    public void Drop()
+    public void Drop(bool playSound = true)
     {
+        if (!isHeld)
+        {
+            return;
+        }
+
         ReleaseHold(clampResidualVelocity: true, resetVelocity: false);
+        if (playSound)
+        {
+            AudioManager.Play(SfxId.ObjectDrop);
+        }
     }
 
     public void Throw(Vector3 direction)
@@ -250,6 +272,8 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         cameraTransform = null;
         localGrabOffset = Vector3.zero;
         breakTimer = 0f;
+        rotateTickAccumulator = 0f;
+        AudioManager.SetLoop(SfxId.ObjectCarryLoop, false);
 
         RestorePlayerCollisions();
         objectRigidbody.useGravity = wasUsingGravity;
@@ -623,6 +647,7 @@ public class GrabbableObject : MonoBehaviour, IInteractable
             breakTimer += dt;
             if (breakTimer >= breakGraceDuration)
             {
+                AudioManager.Play(SfxId.ObjectTetherBreak);
                 ReleaseHold(clampResidualVelocity: false, resetVelocity: true);
                 return;
             }
@@ -678,8 +703,35 @@ public class GrabbableObject : MonoBehaviour, IInteractable
         objectRigidbody.linearVelocity = desiredLinearVelocity;
     }
 
+    private float nextImpactSfxTime;
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (Time.timeSinceLevelLoad < 0.5f || Time.time < nextImpactSfxTime)
+        {
+            return;
+        }
+
+        if (collision.collider == null || collision.collider.GetComponentInParent<FirstPersonController>() != null)
+        {
+            return;
+        }
+
+        float impactSpeed = collision.relativeVelocity.magnitude;
+        if (impactSpeed < 1.8f)
+        {
+            return;
+        }
+
+        float t = Mathf.InverseLerp(1.8f, 12f, impactSpeed);
+        float volumeScale = Mathf.Lerp(0.22f, 1f, t);
+        Vector3 point = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
+        AudioManager.PlayAt(SfxId.ObjectImpact, point, volumeScale);
+        nextImpactSfxTime = Time.time + 0.12f;
+    }
+
     private void OnDisable()
     {
-        Drop();
+        Drop(playSound: false);
     }
 }

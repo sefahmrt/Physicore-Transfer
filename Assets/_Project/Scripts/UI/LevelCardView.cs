@@ -1,55 +1,50 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public class LevelCardView : MonoBehaviour
+public class LevelCardView : MonoBehaviour, IPointerClickHandler
 {
     [Header("Card UI References")]
     [Tooltip("Kartin ustunde bolum numarasini (orn. BOLUM 1) gosteren metin bileseni.")]
     [SerializeField] private TextMeshProUGUI levelNumText;
     [Tooltip("Bolumun ana basligini gosteren metin bileseni.")]
     [SerializeField] private TextMeshProUGUI titleText;
-    [Tooltip("Bolumdeki ozellik etiketlerini veya kisa alt satiri gosteren metin bileseni.")]
-    [SerializeField] private TextMeshProUGUI tagsText;
-    [Tooltip("Bolumun kisa aciklama metnini gosteren metin bileseni.")]
-    [SerializeField] private TextMeshProUGUI descText;
     [Tooltip("Bolum kilitliyken karti karartmak icin kullanilan yarim saydam panel objesi.")]
     [SerializeField] private GameObject lockOverlay;
     [Tooltip("Bolum kilitliyken kart ortasinda gorunecek kilit simgesi objesi.")]
     [SerializeField] private GameObject lockIcon;
     [Tooltip("Bolumu baslatan buton bileseni.")]
     [SerializeField] private Button loadButton;
-    [Tooltip("Bolum butonunun icindeki yazi bileseni.")]
-    [SerializeField] private TextMeshProUGUI loadButtonLabel;
+
+    private bool unlocked;
+
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (!unlocked)
+        {
+            AudioManager.Play(SfxId.UiLockedClick);
+        }
+    }
 
     public void Bind(
         string levelLabel,
         string title,
-        string tags,
-        string desc,
-        string buttonText,
         bool isUnlocked,
         UnityAction onClickAction)
     {
+        unlocked = isUnlocked;
         if (levelNumText != null)
         {
+            levelNumText.alignment = TextAlignmentOptions.Center;
             levelNumText.text = levelLabel;
         }
 
         if (titleText != null)
         {
+            titleText.alignment = TextAlignmentOptions.Center;
             titleText.text = title;
-        }
-
-        if (tagsText != null)
-        {
-            tagsText.text = tags;
-        }
-
-        if (descText != null)
-        {
-            descText.text = desc;
         }
 
         if (lockOverlay != null)
@@ -60,11 +55,6 @@ public class LevelCardView : MonoBehaviour
         if (lockIcon != null)
         {
             lockIcon.SetActive(!isUnlocked);
-        }
-
-        if (loadButtonLabel != null)
-        {
-            loadButtonLabel.text = buttonText;
         }
 
         if (loadButton != null)
@@ -81,6 +71,7 @@ public class LevelCardView : MonoBehaviour
             {
                 loadButton.onClick.AddListener(onClickAction);
             }
+            UiButtonHoverSfx.Attach(loadButton);
         }
     }
 }

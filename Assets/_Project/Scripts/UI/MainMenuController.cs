@@ -10,7 +10,7 @@ public class MainMenuController : MonoBehaviour
     private const int CardsPerPage = 3;
 
     [Serializable]
-    private struct LevelCardData
+    public struct LevelCardData
     {
         [Tooltip("1, 2, 3... seklinde bolum sirasi. 0 birakilirsa kart sirasi kullanilir.")]
         public int levelIndex;
@@ -24,10 +24,6 @@ public class MainMenuController : MonoBehaviour
         public string levelNumberKey;
         [Tooltip("LocalizationManager icindeki bolum basligi anahtari.")]
         public string titleKey;
-        [Tooltip("LocalizationManager icindeki ozellik etiketleri anahtari.")]
-        public string tagsKey;
-        [Tooltip("LocalizationManager icindeki bolum aciklamasi anahtari.")]
-        public string descKey;
 
         [Header("Inspector Custom Texts (TR / EN)")]
         [Tooltip("Ozel bolum etiketi (Turkce).")]
@@ -38,18 +34,6 @@ public class MainMenuController : MonoBehaviour
         public string customTitleTR;
         [Tooltip("Ozel bolum basligi (Ingilizce).")]
         public string customTitleEN;
-        [Tooltip("Ozel ozellik / alt satir metni (Turkce).")]
-        public string customTagsTR;
-        [Tooltip("Ozel ozellik / alt satir metni (Ingilizce).")]
-        public string customTagsEN;
-        [Tooltip("Ozel bolum aciklamasi (Turkce).")]
-        [TextArea(2, 4)] public string customDescTR;
-        [Tooltip("Ozel bolum aciklamasi (Ingilizce).")]
-        [TextArea(2, 4)] public string customDescEN;
-        [Tooltip("Ozel buton metni (Turkce). Bos birakilirsa varsayilan format kullanilir.")]
-        public string customButtonTR;
-        [Tooltip("Ozel buton metni (Ingilizce). Bos birakilirsa varsayilan format kullanilir.")]
-        public string customButtonEN;
     }
 
     [Header("Menu Texts")]
@@ -192,20 +176,13 @@ public class MainMenuController : MonoBehaviour
 
     private void EnsureDefaultLevels()
     {
-        if (levels != null && levels.Length > 0)
-        {
-            return;
-        }
-
-        levels = new LevelCardData[]
+        LevelCardData[] defaults = new LevelCardData[]
         {
             new LevelCardData
             {
                 levelIndex = 1,
                 levelNumberKey = "lvl1_label",
                 titleKey = "lvl1_title",
-                tagsKey = "lvl1_tags",
-                descKey = "lvl1_desc",
                 targetSceneName = SceneFlowManager.Level1Scene
             },
             new LevelCardData
@@ -213,8 +190,6 @@ public class MainMenuController : MonoBehaviour
                 levelIndex = 2,
                 levelNumberKey = "lvl2_label",
                 titleKey = "lvl2_title",
-                tagsKey = "lvl2_tags",
-                descKey = "lvl2_desc",
                 targetSceneName = SceneFlowManager.Level2Scene
             },
             new LevelCardData
@@ -222,11 +197,77 @@ public class MainMenuController : MonoBehaviour
                 levelIndex = 3,
                 levelNumberKey = "lvl3_label",
                 titleKey = "lvl3_title",
-                tagsKey = "lvl3_tags",
-                descKey = "lvl3_desc",
                 targetSceneName = SceneFlowManager.Level3Scene
+            },
+            new LevelCardData
+            {
+                levelIndex = 4,
+                levelNumberKey = "lvl4_label",
+                titleKey = "lvl4_title",
+                targetSceneName = SceneFlowManager.Level4Scene
+            },
+            new LevelCardData
+            {
+                levelIndex = 5,
+                levelNumberKey = "lvl5_label",
+                titleKey = "lvl5_title",
+                targetSceneName = SceneFlowManager.Level5Scene
+            },
+            new LevelCardData
+            {
+                levelIndex = 6,
+                levelNumberKey = "lvl6_label",
+                titleKey = "lvl6_title",
+                targetSceneName = SceneFlowManager.Level6Scene
+            },
+            new LevelCardData
+            {
+                levelIndex = 7,
+                levelNumberKey = "lvl7_label",
+                titleKey = "lvl7_title",
+                targetSceneName = SceneFlowManager.Level7Scene
+            },
+            new LevelCardData
+            {
+                levelIndex = 8,
+                levelNumberKey = "lvl8_label",
+                titleKey = "lvl8_title",
+                targetSceneName = SceneFlowManager.Level8Scene
             }
         };
+
+        if (levels == null || levels.Length == 0)
+        {
+            levels = defaults;
+            return;
+        }
+
+        List<LevelCardData> merged = new List<LevelCardData>(levels);
+        for (int i = 0; i < defaults.Length; i++)
+        {
+            LevelCardData candidate = defaults[i];
+            if (!SceneFlowManager.IsSceneInBuild(candidate.targetSceneName))
+            {
+                continue;
+            }
+
+            bool exists = false;
+            for (int j = 0; j < merged.Count; j++)
+            {
+                if (string.Equals(merged[j].targetSceneName, candidate.targetSceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+
+            if (!exists)
+            {
+                merged.Add(candidate);
+            }
+        }
+
+        levels = merged.ToArray();
     }
 
     private void ResolveFallbackReferences()
@@ -258,18 +299,21 @@ public class MainMenuController : MonoBehaviour
         {
             testButton.onClick.RemoveAllListeners();
             testButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadScene(SceneFlowManager.TestScene); });
+            UiButtonHoverSfx.Attach(testButton);
         }
 
         if (resetProgressButton != null)
         {
             resetProgressButton.onClick.RemoveAllListeners();
             resetProgressButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ResetLevelProgress(); });
+            UiButtonHoverSfx.Attach(resetProgressButton);
         }
 
         if (quitButton != null)
         {
             quitButton.onClick.RemoveAllListeners();
             quitButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.QuitGame(); });
+            UiButtonHoverSfx.Attach(quitButton);
         }
 
         if (settingsButton != null)
@@ -283,18 +327,21 @@ public class MainMenuController : MonoBehaviour
                     settingsMenuUI.Open();
                 }
             });
+            UiButtonHoverSfx.Attach(settingsButton);
         }
 
         if (prevPageButton != null)
         {
             prevPageButton.onClick.RemoveAllListeners();
             prevPageButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); PreviousLevelPage(); });
+            UiButtonHoverSfx.Attach(prevPageButton);
         }
 
         if (nextPageButton != null)
         {
             nextPageButton.onClick.RemoveAllListeners();
             nextPageButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); NextLevelPage(); });
+            UiButtonHoverSfx.Attach(nextPageButton);
         }
     }
 
@@ -464,40 +511,13 @@ public class MainMenuController : MonoBehaviour
                 ? PickLang(isTurkish, data.customTitleTR, data.customTitleEN, data.titleKey)
                 : LocalizationManager.Get(data.titleKey);
 
-            string tags = data.useCustomInspectorText
-                ? PickLang(isTurkish, data.customTagsTR, data.customTagsEN, data.tagsKey)
-                : LocalizationManager.Get(data.tagsKey);
-
-            string desc = data.useCustomInspectorText
-                ? PickLang(isTurkish, data.customDescTR, data.customDescEN, data.descKey)
-                : LocalizationManager.Get(data.descKey);
-
-            string buttonText;
-            if (!isUnlocked)
-            {
-                buttonText = isTurkish ? "KİLİTLİ" : "LOCKED";
-            }
-            else if (data.useCustomInspectorText &&
-                     ((isTurkish && !string.IsNullOrWhiteSpace(data.customButtonTR)) ||
-                      (!isTurkish && !string.IsNullOrWhiteSpace(data.customButtonEN))))
-            {
-                buttonText = isTurkish ? data.customButtonTR : data.customButtonEN;
-            }
-            else
-            {
-                buttonText = LocalizationManager.Format("menu_play_level_fmt", levelLabel);
-            }
-
             string sceneToLoad = data.targetSceneName;
 
             spawnedCards[i].Bind(
                 levelLabel,
                 title,
-                tags,
-                desc,
-                buttonText,
                 isUnlocked,
-                () => SceneFlowManager.LoadScene(sceneToLoad)
+                () => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadScene(sceneToLoad); }
             );
         }
 

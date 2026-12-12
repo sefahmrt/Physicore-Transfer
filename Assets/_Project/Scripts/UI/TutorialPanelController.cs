@@ -67,7 +67,32 @@ public class TutorialPanelController : MonoBehaviour
     private bool isTransitioningStep;
     private bool isCompleted;
 
+    private static bool restoreCheckpointOnNextLoad;
+    private static bool hasSavedCheckpointState;
+    private static string savedSceneName;
+    private static int savedStepIndex;
+    private static bool savedIsCompleted;
+
     public int CurrentStepIndex => currentStepIndex;
+
+    public static void SaveCheckpointState()
+    {
+        TutorialPanelController instance = FindAnyObjectByType<TutorialPanelController>();
+        if (instance == null)
+        {
+            return;
+        }
+
+        hasSavedCheckpointState = true;
+        savedSceneName = SceneManager.GetActiveScene().name;
+        savedStepIndex = instance.currentStepIndex;
+        savedIsCompleted = instance.isCompleted;
+    }
+
+    public static void RestoreCheckpointOnNextLoad()
+    {
+        restoreCheckpointOnNextLoad = true;
+    }
 
     private void Awake()
     {
@@ -113,9 +138,25 @@ public class TutorialPanelController : MonoBehaviour
             return;
         }
 
+        string activeScene = SceneManager.GetActiveScene().name;
+        if (restoreCheckpointOnNextLoad && hasSavedCheckpointState && savedSceneName == activeScene)
+        {
+            currentStepIndex = Mathf.Clamp(savedStepIndex, 0, steps.Count);
+            isCompleted = savedIsCompleted || currentStepIndex >= steps.Count;
+        }
+        else
+        {
+            currentStepIndex = 0;
+            isCompleted = false;
+            hasSavedCheckpointState = false;
+            savedSceneName = null;
+        }
+
+        restoreCheckpointOnNextLoad = false;
+
         if (panelRoot != null)
         {
-            panelRoot.SetActive(true);
+            panelRoot.SetActive(!(isCompleted && hidePanelWhenFinished));
         }
 
         RefreshUI();
@@ -299,6 +340,7 @@ public class TutorialPanelController : MonoBehaviour
         }
 
         RefreshUI();
+        AudioManager.Play(SfxId.TutorialPopup);
     }
 
     public void RefreshUI()

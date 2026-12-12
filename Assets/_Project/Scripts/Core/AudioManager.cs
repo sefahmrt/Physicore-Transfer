@@ -28,7 +28,30 @@ public enum SfxId
     LevelComplete,
     UiClick,
     UiHover,
-    Respawn
+    Respawn,
+    PlayerFootstep,
+    JumpPadBounce,
+    SpeedBoostTrigger,
+    WaterSplashIn,
+    WaterSplashOut,
+    ObjectDrop,
+    ObjectImpact,
+    WaterSwimStroke,
+    WaterUnderwaterLoop,
+    WaterSolidify,
+    SlipperySlideLoop,
+    FragileCrack,
+    ObjectCarryLoop,
+    ObjectTetherBreak,
+    GoalBeaconLoop,
+    PauseOpen,
+    PauseClose,
+    TutorialPopup,
+    NewRecord,
+    ObjectRotateTick,
+    RoomAmbienceLoop,
+    UiSliderTick,
+    UiLockedClick
 }
 
 public class AudioManager : MonoBehaviour
@@ -55,6 +78,8 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip gameplayMusic;
 
     private readonly Dictionary<SfxId, SfxEntry> entryMap = new Dictionary<SfxId, SfxEntry>();
+    private readonly Dictionary<SfxId, AudioSource> loopSources = new Dictionary<SfxId, AudioSource>();
+    private readonly Dictionary<SfxId, float> loopVolumeScales = new Dictionary<SfxId, float>();
     private readonly AudioSource[] sfxPool = new AudioSource[PoolSize];
     private int poolIndex;
     private AudioSource musicSource;
@@ -70,6 +95,13 @@ public class AudioManager : MonoBehaviour
         AudioManager existing = FindAnyObjectByType<AudioManager>();
         if (existing != null)
         {
+            return;
+        }
+
+        AudioManager prefab = Resources.Load<AudioManager>("AudioManager");
+        if (prefab != null)
+        {
+            Instantiate(prefab);
             return;
         }
 
@@ -151,21 +183,45 @@ public class AudioManager : MonoBehaviour
         {
             musicSource.volume = SettingsManager.MusicVolume;
         }
+
+        foreach (KeyValuePair<SfxId, AudioSource> kvp in loopSources)
+        {
+            AudioSource src = kvp.Value;
+            if (src == null || !src.isPlaying)
+            {
+                continue;
+            }
+
+            float entryVol = entryMap.TryGetValue(kvp.Key, out SfxEntry entry) ? Mathf.Clamp01(entry.volume) : 1f;
+            float scale = loopVolumeScales.TryGetValue(kvp.Key, out float s) ? s : 1f;
+            src.volume = entryVol * scale * SettingsManager.SfxVolume;
+        }
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        StopGameplayLoops();
         UpdateMusicForScene(scene.name);
+    }
+
+    private void StopGameplayLoops()
+    {
+        SetLoopInternal(SfxId.WaterUnderwaterLoop, false, 0f, 1f);
+        SetLoopInternal(SfxId.SlipperySlideLoop, false, 0f, 1f);
+        SetLoopInternal(SfxId.ObjectCarryLoop, false, 0f, 1f);
     }
 
     private void UpdateMusicForScene(string sceneName)
     {
+        bool isMainMenu = sceneName == SceneFlowManager.MainMenuScene;
+        SetLoopInternal(SfxId.RoomAmbienceLoop, !isMainMenu, 1f, 1f);
+
         if (musicSource == null)
         {
             return;
         }
 
-        AudioClip targetClip = sceneName == SceneFlowManager.MainMenuScene ? menuMusic : gameplayMusic;
+        AudioClip targetClip = isMainMenu ? menuMusic : gameplayMusic;
         if (targetClip == null)
         {
             if (musicSource.isPlaying)
@@ -186,27 +242,100 @@ public class AudioManager : MonoBehaviour
         musicSource.Play();
     }
 
-    public static void Play(SfxId id)
+    public static void Play(SfxId id, float volumeScale = 1f)
     {
         if (Instance == null || id == SfxId.None)
         {
             return;
         }
 
-        Instance.PlayInternal(id, Vector3.zero, is3D: false);
+        Instance.PlayInternal(id, Vector3.zero, is3D: false, volumeScale);
     }
 
-    public static void PlayAt(SfxId id, Vector3 position)
+    public static void PlayAt(SfxId id, Vector3 position, float volumeScale = 1f)
     {
         if (Instance == null || id == SfxId.None)
         {
             return;
         }
 
-        Instance.PlayInternal(id, position, is3D: true);
+        Instance.PlayInternal(id, position, is3D: true, volumeScale);
     }
 
-    private void PlayInternal(SfxId id, Vector3 position, bool is3D)
+    public static void SetLoop(SfxId id, bool active, float volumeScale = 1f, float pitch = 1f)
+    {
+        if (Instance == null || id == SfxId.None)
+        {
+            return;
+        }
+
+        Instance.SetLoopInternal(id, active, volumeScale, pitch);
+    }
+
+    public static bool TryGetClip(SfxId id, out AudioClip clip, out float baseVolume)
+    {
+        clip = null;
+        baseVolume = 1f;
+
+        if (Instance == null || id == SfxId.None)
+        {
+            return false;
+        }
+
+        if (!Instance.entryMap.TryGetValue(id, out SfxEntry entry) || entry.clips == null || entry.clips.Length == 0)
+        {
+            return false;
+        }
+
+        clip = entry.clips[0];
+        baseVolume = Mathf.Clamp01(entry.volume);
+        return clip != null;
+    }
+
+    private void SetLoopInternal(SfxId id, bool active, float volumeScale, float pitch)
+    {
+        float clampedScale = Mathf.Clamp01(volumeScale);
+        if (!active || clampedScale <= 0.001f)
+        {
+            if (loopSources.TryGetValue(id, out AudioSource existing) && existing != null && existing.isPlaying)
+            {
+                existing.Stop();
+            }
+            loopVolumeScales[id] = 0f;
+            return;
+        }
+
+        if (!entryMap.TryGetValue(id, out SfxEntry entry) || entry.clips == null || entry.clips.Length == 0 || entry.clips[0] == null)
+        {
+            return;
+        }
+
+        if (!loopSources.TryGetValue(id, out AudioSource src) || src == null)
+        {
+            GameObject child = new GameObject($"LoopSource_{id}");
+            child.transform.SetParent(transform, false);
+            src = child.AddComponent<AudioSource>();
+            src.playOnAwake = false;
+            src.loop = true;
+            src.spatialBlend = 0f;
+            loopSources[id] = src;
+        }
+
+        loopVolumeScales[id] = clampedScale;
+        if (src.clip != entry.clips[0])
+        {
+            src.clip = entry.clips[0];
+        }
+
+        src.volume = Mathf.Clamp01(entry.volume) * clampedScale * SettingsManager.SfxVolume;
+        src.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+        if (!src.isPlaying)
+        {
+            src.Play();
+        }
+    }
+
+    private void PlayInternal(SfxId id, Vector3 position, bool is3D, float volumeScale)
     {
         if (!entryMap.TryGetValue(id, out SfxEntry entry) || entry.clips == null || entry.clips.Length == 0)
         {
@@ -224,7 +353,7 @@ public class AudioManager : MonoBehaviour
 
         src.Stop();
         src.clip = clip;
-        src.volume = Mathf.Clamp01(entry.volume) * SettingsManager.SfxVolume;
+        src.volume = Mathf.Clamp01(entry.volume) * Mathf.Clamp01(volumeScale) * SettingsManager.SfxVolume;
         float minP = Mathf.Min(entry.pitchMin, entry.pitchMax);
         float maxP = Mathf.Max(entry.pitchMin, entry.pitchMax);
         src.pitch = Random.Range(minP, maxP);

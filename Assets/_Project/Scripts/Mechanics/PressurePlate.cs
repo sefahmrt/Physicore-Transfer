@@ -131,17 +131,16 @@ public class PressurePlate : MonoBehaviour
     {
         isPressed = pressed;
         UpdateVisualColor(pressed);
+        AudioManager.PlayAt(pressed ? SfxId.PlateDown : SfxId.PlateUp, transform.position);
 
         if (activatable == null) return;
 
         if (pressed)
         {
-            AudioManager.PlayAt(SfxId.PlateDown, transform.position);
             activatable.Activate();
         }
         else
         {
-            AudioManager.PlayAt(SfxId.PlateUp, transform.position);
             activatable.Deactivate();
         }
     }

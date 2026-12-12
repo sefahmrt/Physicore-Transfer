@@ -168,17 +168,17 @@ public class SettingsMenuUI : MonoBehaviour
 
     private void BindEvents()
     {
-        if (graphicsTabButton != null) graphicsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(0); });
-        if (audioTabButton != null) audioTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(1); });
-        if (controlsTabButton != null) controlsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(2); });
-        if (generalTabButton != null) generalTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(3); });
+        if (graphicsTabButton != null) { graphicsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(0); }); UiButtonHoverSfx.Attach(graphicsTabButton); }
+        if (audioTabButton != null) { audioTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(1); }); UiButtonHoverSfx.Attach(audioTabButton); }
+        if (controlsTabButton != null) { controlsTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(2); }); UiButtonHoverSfx.Attach(controlsTabButton); }
+        if (generalTabButton != null) { generalTabButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ShowTab(3); }); UiButtonHoverSfx.Attach(generalTabButton); }
 
         if (masterVolumeSlider != null)
         {
             masterVolumeSlider.onValueChanged.AddListener(val =>
             {
                 if (masterVolumeValueText != null) masterVolumeValueText.text = $"{Mathf.RoundToInt(val * 100f)}%";
-                if (!isPopulating) ApplyLiveAudio();
+                if (!isPopulating) { ApplyLiveAudio(); PlaySliderTick(); }
             });
         }
 
@@ -187,7 +187,7 @@ public class SettingsMenuUI : MonoBehaviour
             sfxVolumeSlider.onValueChanged.AddListener(val =>
             {
                 if (sfxVolumeValueText != null) sfxVolumeValueText.text = $"{Mathf.RoundToInt(val * 100f)}%";
-                if (!isPopulating) ApplyLiveAudio();
+                if (!isPopulating) { ApplyLiveAudio(); PlaySliderTick(); }
             });
         }
 
@@ -196,7 +196,7 @@ public class SettingsMenuUI : MonoBehaviour
             musicVolumeSlider.onValueChanged.AddListener(val =>
             {
                 if (musicVolumeValueText != null) musicVolumeValueText.text = $"{Mathf.RoundToInt(val * 100f)}%";
-                if (!isPopulating) ApplyLiveAudio();
+                if (!isPopulating) { ApplyLiveAudio(); PlaySliderTick(); }
             });
         }
 
@@ -207,6 +207,7 @@ public class SettingsMenuUI : MonoBehaviour
             mouseSensitivitySlider.onValueChanged.AddListener(val =>
             {
                 if (mouseSensitivityValueText != null) mouseSensitivityValueText.text = val.ToString("0.00");
+                if (!isPopulating) PlaySliderTick();
             });
         }
 
@@ -218,7 +219,7 @@ public class SettingsMenuUI : MonoBehaviour
             baseFovSlider.onValueChanged.AddListener(val =>
             {
                 if (baseFovValueText != null) baseFovValueText.text = $"{Mathf.RoundToInt(val)}°";
-                if (!isPopulating) ApplyLiveGameplayVisuals();
+                if (!isPopulating) { ApplyLiveGameplayVisuals(); PlaySliderTick(); }
             });
         }
 
@@ -229,7 +230,7 @@ public class SettingsMenuUI : MonoBehaviour
             brightnessSlider.onValueChanged.AddListener(val =>
             {
                 if (brightnessValueText != null) brightnessValueText.text = $"{Mathf.RoundToInt(val * 100f)}%";
-                if (!isPopulating) ApplyLiveGameplayVisuals();
+                if (!isPopulating) { ApplyLiveGameplayVisuals(); PlaySliderTick(); }
             });
         }
 
@@ -240,7 +241,7 @@ public class SettingsMenuUI : MonoBehaviour
             crosshairSizeSlider.onValueChanged.AddListener(val =>
             {
                 if (crosshairSizeValueText != null) crosshairSizeValueText.text = $"{val:0.0}x";
-                if (!isPopulating) ApplyLiveHud();
+                if (!isPopulating) { ApplyLiveHud(); PlaySliderTick(); }
             });
         }
 
@@ -251,7 +252,7 @@ public class SettingsMenuUI : MonoBehaviour
             hudScaleSlider.onValueChanged.AddListener(val =>
             {
                 if (hudScaleValueText != null) hudScaleValueText.text = $"{Mathf.RoundToInt(val * 100f)}%";
-                if (!isPopulating) ApplyLiveHud();
+                if (!isPopulating) { ApplyLiveHud(); PlaySliderTick(); }
             });
         }
 
@@ -264,9 +265,22 @@ public class SettingsMenuUI : MonoBehaviour
             });
         }
 
-        if (applyButton != null) applyButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ApplyAndSave(); });
-        if (resetDefaultsButton != null) resetDefaultsButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ResetToDefaults(); });
-        if (closeButton != null) closeButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); Close(); });
+        if (applyButton != null) { applyButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ApplyAndSave(); }); UiButtonHoverSfx.Attach(applyButton); }
+        if (resetDefaultsButton != null) { resetDefaultsButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ResetToDefaults(); }); UiButtonHoverSfx.Attach(resetDefaultsButton); }
+        if (closeButton != null) { closeButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); Close(); }); UiButtonHoverSfx.Attach(closeButton); }
+    }
+
+    private float nextSliderTickTime;
+
+    private void PlaySliderTick()
+    {
+        if (Time.unscaledTime < nextSliderTickTime)
+        {
+            return;
+        }
+
+        nextSliderTickTime = Time.unscaledTime + 0.06f;
+        AudioManager.Play(SfxId.UiSliderTick);
     }
 
     private void ShowTab(int index)

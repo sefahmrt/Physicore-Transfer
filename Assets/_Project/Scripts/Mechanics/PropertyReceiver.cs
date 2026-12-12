@@ -413,6 +413,8 @@ public class PropertyReceiver : MonoBehaviour
         ApplyImpactForce(impactSpeed, transform.position);
     }
 
+    private float nextCrackSfxTime;
+
     public void ApplyImpactForce(float impactSpeed, Vector3 impactPoint)
     {
         if (isSourceOnly || isShattered || currentProperty == null || currentProperty.propertyType != ObjectPropertyType.Fragile)
@@ -424,6 +426,11 @@ public class PropertyReceiver : MonoBehaviour
         {
             Shatter(impactPoint);
         }
+        else if (impactSpeed >= currentProperty.breakImpactVelocity * 0.45f && Time.time >= nextCrackSfxTime)
+        {
+            AudioManager.PlayAt(SfxId.FragileCrack, impactPoint);
+            nextCrackSfxTime = Time.time + 0.2f;
+        }
     }
 
     private void Shatter(Vector3 impactPoint)
@@ -432,7 +439,7 @@ public class PropertyReceiver : MonoBehaviour
 
         if (TryGetComponent(out GrabbableObject grabbable))
         {
-            grabbable.Drop();
+            grabbable.Drop(playSound: false);
         }
 
         if (TryGetComponent(out ShatterEffect shatter))

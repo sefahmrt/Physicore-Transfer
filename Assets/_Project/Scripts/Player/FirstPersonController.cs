@@ -94,9 +94,14 @@ public class FirstPersonController : MonoBehaviour
     [Tooltip("Su altinda yana hareket ederken kameranin yatma acisi (derece).")]
     [SerializeField] private float underwaterStrafeRoll = 1.4f;
     [Tooltip("Yuzeyde bosta dururken suyun karakteri kaldirip indirme salinim genligi (m/sn).")]
-    [SerializeField] private float idleFloatWaveAmplitude = 0.24f;
+    [SerializeField] private float idleFloatWaveAmplitude = 0.09f;
     [Tooltip("Yuzeyde bosta dururken suyun kaldirma dalgasi hizi (rad/sn).")]
-    [SerializeField] private float idleFloatWaveFrequency = 2.1f;
+    [SerializeField] private float idleFloatWaveFrequency = 1.3f;
+
+    [Header("Audio")]
+    [SerializeField] private float walkStepInterval = 0.48f;
+    [SerializeField] private float sprintStepInterval = 0.34f;
+    [SerializeField] private float minFootstepSpeed = 0.8f;
 
     private CharacterController characterController;
     private Vector3 currentHorizontalVelocity;
@@ -139,6 +144,10 @@ public class FirstPersonController : MonoBehaviour
     private float smoothedStrafeRoll;
     private bool waterSwayApplied;
     private PropertyDefinition activeWaterProperty;
+    private float footstepTimer;
+    private float speedBoostSfxCooldown;
+    private float swimStrokeTimer;
+    private bool isOnSlippery;
 
     public bool IsLookLocked
     {
@@ -292,6 +301,11 @@ public class FirstPersonController : MonoBehaviour
             jumpPadCooldownTimer -= dt;
         }
 
+        if (speedBoostSfxCooldown > 0f)
+        {
+            speedBoostSfxCooldown -= dt;
+        }
+
         if (waterExitGraceTimer > 0f)
         {
             waterExitGraceTimer -= dt;
@@ -309,6 +323,7 @@ public class FirstPersonController : MonoBehaviour
         else
         {
             wasOnSpeedBoost = false;
+            isOnSlippery = false;
             surfaceAccelerationMultiplier = Mathf.Lerp(surfaceAccelerationMultiplier, 1f, 8f * dt);
 
             if (surfaceSpeedMultiplier > 1f)
@@ -374,6 +389,7 @@ public class FirstPersonController : MonoBehaviour
             surfaceAccelerationMultiplier = 1f;
             surfaceEffectTimer = 0f;
             wasOnSpeedBoost = false;
+            isOnSlippery = false;
             activeJumpPad = null;
             jumpPadBounceMultiplier = 1f;
         }
@@ -439,6 +455,25 @@ public class FirstPersonController : MonoBehaviour
                 verticalVelocity.y *= Mathf.Exp(-activeWaterProperty.swimBreachResistance * breach * 0.45f * dt);
             }
 
+            AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
+
+            bool swimmingInputActive = inputVector.sqrMagnitude > 0.01f
+                || Keyboard.current.spaceKey.isPressed
+                || Keyboard.current.leftCtrlKey.isPressed;
+            if (swimmingInputActive)
+            {
+                swimStrokeTimer -= dt;
+                if (swimStrokeTimer <= 0f)
+                {
+                    AudioManager.Play(SfxId.WaterSwimStroke);
+                    swimStrokeTimer = 0.65f;
+                }
+            }
+            else
+            {
+                swimStrokeTimer = Mathf.Min(swimStrokeTimer, 0.2f);
+            }
+
             Vector3 waterMove = currentHorizontalVelocity + verticalVelocity;
             CollisionFlags flags = characterController.Move(waterMove * dt);
 
@@ -459,6 +494,7 @@ public class FirstPersonController : MonoBehaviour
             if (airTime >= 0.15f)
             {
                 AudioManager.Play(SfxId.PlayerLand);
+                footstepTimer = walkStepInterval * 0.7f;
             }
             airTime = 0f;
             isBoostGliding = false;
@@ -468,9 +504,37 @@ public class FirstPersonController : MonoBehaviour
                 verticalVelocity.y = -2f;
                 peakFallSpeed = 0f;
             }
+
+            float horizSpeed = new Vector3(currentHorizontalVelocity.x, 0f, currentHorizontalVelocity.z).magnitude;
+            if (isOnSlippery)
+            {
+                float slideFactor = Mathf.InverseLerp(0.6f, walkSpeed * 1.4f, horizSpeed);
+                AudioManager.SetLoop(SfxId.SlipperySlideLoop, slideFactor > 0.02f, slideFactor, Mathf.Lerp(0.92f, 1.12f, slideFactor));
+            }
+            else
+            {
+                AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
+            }
+
+            if (!isOnSlippery && horizSpeed >= minFootstepSpeed && inputVector.sqrMagnitude > 0.01f)
+            {
+                float speedRatio = Mathf.Clamp(horizSpeed / Mathf.Max(0.1f, walkSpeed), 0.7f, 2.2f);
+                float stepInterval = (isSprinting ? sprintStepInterval : walkStepInterval) / Mathf.Lerp(1f, speedRatio, 0.5f);
+                footstepTimer -= dt;
+                if (footstepTimer <= 0f)
+                {
+                    AudioManager.Play(SfxId.PlayerFootstep);
+                    footstepTimer = stepInterval;
+                }
+            }
+            else
+            {
+                footstepTimer = Mathf.Min(footstepTimer, 0.12f);
+            }
         }
         else
         {
+            AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
             airTime += dt;
             if (wasOnSpeedBoost && !isBoostGliding)
             {
@@ -480,23 +544,29 @@ public class FirstPersonController : MonoBehaviour
 
         if (!vaulted && Keyboard.current.spaceKey.wasPressedThisFrame && characterController.isGrounded)
         {
-            AudioManager.Play(SfxId.PlayerJump);
             if (activeJumpPad != null &&
                 activeJumpPad.IsEffectActive &&
                 activeJumpPad.CurrentProperty.propertyType == ObjectPropertyType.JumpPad)
             {
+                AudioManager.Play(SfxId.JumpPadBounce);
                 verticalVelocity.y = activeJumpPad.CurrentProperty.effectStrength;
                 jumpPadBounceMultiplier = bounceDamping;
                 jumpPadCooldownTimer = 0.15f;
             }
             else
             {
+                AudioManager.Play(SfxId.PlayerJump);
                 verticalVelocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
             }
 
             if (wasOnSpeedBoost && currentHorizontalVelocity.sqrMagnitude > 1f)
             {
                 isBoostGliding = true;
+        if (speedBoostSfxCooldown <= 0f)
+        {
+            AudioManager.Play(SfxId.SpeedBoostTrigger);
+            speedBoostSfxCooldown = 0.45f;
+        }
             }
 
             wasOnSpeedBoost = false;
@@ -581,6 +651,11 @@ public class FirstPersonController : MonoBehaviour
         }
 
         isBoostGliding = true;
+        if (speedBoostSfxCooldown <= 0f)
+        {
+            AudioManager.Play(SfxId.SpeedBoostTrigger);
+            speedBoostSfxCooldown = 0.45f;
+        }
 
         Vector3 slopeDirection = Vector3.ProjectOnPlane(currentHorizontalVelocity.normalized, lastBoostSurfaceNormal).normalized;
         float slopeAngleFactor = Mathf.Clamp01(Vector3.Angle(lastBoostSurfaceNormal, Vector3.up) / 45f);
@@ -607,6 +682,7 @@ public class FirstPersonController : MonoBehaviour
     {
         bool submerged = IsSwimmingNow() && hasWaterSurface && GetCameraHeight() < waterSurfaceY;
         waterCameraBlend = Mathf.MoveTowards(waterCameraBlend, submerged ? 1f : 0f, underwaterBlendSpeed * Time.deltaTime);
+        AudioManager.SetLoop(SfxId.WaterUnderwaterLoop, waterCameraBlend > 0.02f, waterCameraBlend);
     }
 
     private void HandleFovFeedback()
@@ -726,6 +802,11 @@ public class FirstPersonController : MonoBehaviour
             switch (prop.propertyType)
             {
                 case ObjectPropertyType.SpeedBoost:
+                    if (!wasOnSpeedBoost && speedBoostSfxCooldown <= 0f)
+                    {
+                        AudioManager.Play(SfxId.SpeedBoostTrigger);
+                        speedBoostSfxCooldown = 0.45f;
+                    }
                     float boostStrength = Mathf.Max(1.5f, prop.effectStrength);
                     maxRecordedBoostMultiplier = boostStrength;
                     surfaceSpeedMultiplier = boostStrength;
@@ -742,6 +823,7 @@ public class FirstPersonController : MonoBehaviour
                     break;
 
                 case ObjectPropertyType.Slippery:
+                    isOnSlippery = true;
                     surfaceSpeedMultiplier = 1.15f;
                     surfaceAccelerationMultiplier = 0.08f;
                     surfaceEffectTimer = 0.15f;
@@ -779,6 +861,7 @@ public class FirstPersonController : MonoBehaviour
 
         if (bounceVelocity >= minBounceVelocity)
         {
+            AudioManager.Play(SfxId.JumpPadBounce);
             verticalVelocity.y = bounceVelocity;
             peakFallSpeed = 0f;
             jumpPadBounceMultiplier *= bounceDamping;

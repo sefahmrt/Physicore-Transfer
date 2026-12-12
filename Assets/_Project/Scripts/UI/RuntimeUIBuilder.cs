@@ -113,6 +113,8 @@ public static class RuntimeUIBuilder
             btn.onClick.AddListener(onClick);
         }
 
+        UiButtonHoverSfx.Attach(btn);
+
         TextMeshProUGUI tmp = CreateText("Label", bg.transform, label, fontSize, FontStyles.Bold, textColor, TextAlignmentOptions.Center);
         StretchFull(tmp.rectTransform, 12f);
         return btn;

@@ -219,7 +219,12 @@ public class LevelFlowController : MonoBehaviour
         }
         else if (!isPaused && !isCompleted && Keyboard.current.rKey.wasPressedThisFrame)
         {
+            AudioManager.Play(SfxId.Respawn);
             restartFromCheckpoint = hasCheckpoint;
+            if (hasCheckpoint)
+            {
+                TutorialPanelController.RestoreCheckpointOnNextLoad();
+            }
             SceneFlowManager.RestartCurrentScene();
         }
     }
@@ -245,9 +250,11 @@ public class LevelFlowController : MonoBehaviour
             && parsedLevel > 0)
         {
             levelNumber = parsedLevel;
-            if (string.IsNullOrEmpty(nextSceneName))
+            string candidateNext = SceneFlowManager.GetLevelSceneName(parsedLevel + 1);
+            if (string.IsNullOrEmpty(nextSceneName)
+                || !SceneFlowManager.IsSceneInBuild(nextSceneName)
+                || (parsedLevel > 1 && nextSceneName == SceneFlowManager.Level1Scene))
             {
-                string candidateNext = SceneFlowManager.GetLevelSceneName(parsedLevel + 1);
                 nextSceneName = SceneFlowManager.IsSceneInBuild(candidateNext) ? candidateNext : string.Empty;
             }
         }
@@ -259,18 +266,21 @@ public class LevelFlowController : MonoBehaviour
         {
             resumeButton.onClick.RemoveAllListeners();
             resumeButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SetPaused(false); });
+            UiButtonHoverSfx.Attach(resumeButton);
         }
 
         if (pauseRestartButton != null)
         {
             pauseRestartButton.onClick.RemoveAllListeners();
             pauseRestartButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
+            UiButtonHoverSfx.Attach(pauseRestartButton);
         }
 
         if (pauseMenuButton != null)
         {
             pauseMenuButton.onClick.RemoveAllListeners();
             pauseMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
+            UiButtonHoverSfx.Attach(pauseMenuButton);
         }
 
         if (pauseSettingsButton != null)
@@ -284,6 +294,7 @@ public class LevelFlowController : MonoBehaviour
                     settingsMenuUI.Open();
                 }
             });
+            UiButtonHoverSfx.Attach(pauseSettingsButton);
         }
 
         if (nextLevelButton != null)
@@ -301,18 +312,21 @@ public class LevelFlowController : MonoBehaviour
                     SceneFlowManager.LoadScene(SceneFlowManager.Level1Scene);
                 }
             });
+            UiButtonHoverSfx.Attach(nextLevelButton);
         }
 
         if (completeReplayButton != null)
         {
             completeReplayButton.onClick.RemoveAllListeners();
             completeReplayButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
+            UiButtonHoverSfx.Attach(completeReplayButton);
         }
 
         if (completeMenuButton != null)
         {
             completeMenuButton.onClick.RemoveAllListeners();
             completeMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
+            UiButtonHoverSfx.Attach(completeMenuButton);
         }
     }
 
@@ -320,23 +334,6 @@ public class LevelFlowController : MonoBehaviour
     {
         RefreshLocalizedTexts();
         HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
-    }
-
-    private void ApplyHudSettings()
-    {
-        SettingsManager.EnsureInitialized();
-
-        if (hudRoot != null)
-        {
-            hudRoot.gameObject.SetActive(SettingsManager.HudVisible);
-            hudRoot.localScale = Vector3.one * SettingsManager.HudScale;
-        }
-
-        if (hudTimerFallbackRoot != null)
-        {
-            hudTimerFallbackRoot.gameObject.SetActive(SettingsManager.HudVisible);
-            hudTimerFallbackRoot.localScale = Vector3.one * SettingsManager.HudScale;
-        }
     }
 
     private void EnsureHudTimer()
@@ -402,6 +399,22 @@ public class LevelFlowController : MonoBehaviour
         int secs = totalSeconds % 60;
         hudTimerText.text = $"{mins:00}:{secs:00}";
     }
+
+    private void ApplyHudSettings()
+    {
+        SettingsManager.EnsureInitialized();
+
+        if (hudRoot != null)
+        {
+            hudRoot.gameObject.SetActive(SettingsManager.HudVisible);
+            hudRoot.localScale = Vector3.one * SettingsManager.HudScale;
+        }
+
+        if (hudTimerFallbackRoot != null)
+        {
+            hudTimerFallbackRoot.gameObject.SetActive(SettingsManager.HudVisible);
+            hudTimerFallbackRoot.localScale = Vector3.one * SettingsManager.HudScale;
+        }
 
         if (crosshairDot != null) crosshairDot.SetActive(SettingsManager.CrosshairShapeIndex == 0);
         if (crosshairCross != null) crosshairCross.SetActive(SettingsManager.CrosshairShapeIndex == 1);
@@ -499,6 +512,7 @@ public class LevelFlowController : MonoBehaviour
         savedCheckpointPosition = position;
         savedCheckpointRotation = rotation;
         hasSavedCheckpoint = true;
+        TutorialPanelController.SaveCheckpointState();
     }
 
     public static void ClearSavedCheckpoint()
@@ -520,6 +534,15 @@ public class LevelFlowController : MonoBehaviour
         if (isCompleted)
         {
             return;
+        }
+
+        if (isPaused != paused)
+        {
+            AudioManager.Play(paused ? SfxId.PauseOpen : SfxId.PauseClose);
+            if (paused)
+            {
+                AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
+            }
         }
 
         isPaused = paused;
@@ -549,7 +572,7 @@ public class LevelFlowController : MonoBehaviour
         }
 
         isCompleted = true;
-        AudioManager.Play(SfxId.LevelComplete);
+        bool playedNewRecord = false;
         if (levelNumber >= 1)
         {
             MainMenuController.UnlockLevel(levelNumber + 1);
@@ -577,6 +600,7 @@ public class LevelFlowController : MonoBehaviour
 
                 if (isNewRecord)
                 {
+                    playedNewRecord = true;
                     PlayerPrefs.SetFloat(bestKey, elapsedSeconds);
                     PlayerPrefs.Save();
                 }
@@ -596,6 +620,8 @@ public class LevelFlowController : MonoBehaviour
                 completeTimeText.text = timeLine;
             }
         }
+
+        AudioManager.Play(playedNewRecord ? SfxId.NewRecord : SfxId.LevelComplete);
 
         if (completePanel != null)
         {

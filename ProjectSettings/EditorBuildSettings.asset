@@ -21,6 +21,18 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/Level4.unity
     guid: 77819473bfe5d9d4386871e94e02759c
   - enabled: 1
+    path: Assets/_Project/Scenes/Level5.unity
+    guid: 85e0a3966791c234bb83c1e40a7d0c75
+  - enabled: 1
+    path: Assets/_Project/Scenes/Level6.unity
+    guid: 4c89daf62c216ed4eb6cef5347f6e160
+  - enabled: 1
+    path: Assets/_Project/Scenes/Level7.unity
+    guid: ded06688ff7777841a67f979e7b4eb8d
+  - enabled: 1
+    path: Assets/_Project/Scenes/Level8.unity
+    guid: 203612091d9ce88428d027d2e32b658d
+  - enabled: 1
     path: Assets/_Project/Scenes/TestScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:

@@ -14,12 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PropertyDefinition
   propertyType: 5
   displayName: Su
-  propertyColor: {r: 0, g: 1, b: 0.9500496, a: 1}
+  propertyColor: {r: 0, g: 1, b: 0.9490196, a: 1}
   physicsMaterial: {fileID: 0}
   effectStrength: 15
   breakImpactVelocity: 6
   breakEffectPrefab: {fileID: 0}
-  waterBuoyancyForce: 20
+  waterBuoyancyForce: 18
   waterLinearDrag: 3.2
   waterAngularDrag: 3
   waterSurfaceTension: 0.75
@@ -27,6 +27,6 @@ MonoBehaviour:
   swimUpSpeed: 5
   swimPlungeRetention: 0.55
   swimMaxPlungeSpeed: 9
-  swimFloatImmersion: 0.5
+  swimFloatImmersion: 0.8
   swimVaultMultiplier: 1.05
   swimBreachResistance: 5

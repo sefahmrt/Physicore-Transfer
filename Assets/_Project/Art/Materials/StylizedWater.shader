@@ -7,7 +7,7 @@ Shader "Puzzy/StylizedWater"
         _FoamColor ("Foam / Highlight Color", Color) = (0.85, 0.97, 1.0, 0.85)
         _WaveSpeed ("Wave Speed", Float) = 1.6
         _WaveScale ("Wave Scale", Float) = 4.5
-        _WaveStrength ("Wave Displacement", Float) = 0.035
+        _WaveStrength ("Wave Displacement", Float) = 0.1
         _FresnelPower ("Fresnel Power", Float) = 2.4
         _NormalStrength ("Wave Normal Strength", Float) = 1.5
         _SpecularPower ("Specular Sharpness", Float) = 120
@@ -167,7 +167,7 @@ Shader "Puzzy/StylizedWater"
                 float3 worldDir = TransformObjectToWorldNormal(dir);
 
                 float ripple = SurfaceWave(baseWorldPos, worldDir, _Time.y);
-                float topWeight = 0.35 + 0.65 * saturate(worldDir.y);
+                float topWeight = 0.6 + 0.4 * saturate(worldDir.y);
                 float displacement = ripple * _WaveStrength * (1.0 + _Agitation * 1.5)
                                    + ImpactField(baseWorldPos, _Time.y) * topWeight;
                 worldPos += worldDir * displacement * saturate(_TransitionProgress);
