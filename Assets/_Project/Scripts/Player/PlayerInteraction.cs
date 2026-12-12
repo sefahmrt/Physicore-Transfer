@@ -2,6 +2,7 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 public class PlayerInteraction : NetworkBehaviour
 {
@@ -38,6 +39,9 @@ public class PlayerInteraction : NetworkBehaviour
     public Vector3 AimDirection => PlayerCameraTransform.forward;
     public bool HasLockedTarget => heldObject != null;
     public Collider PlayerCollider => playerCharacterController;
+    public bool IsControlledLocally => IsSpawned
+        ? IsOwner
+        : (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening);
 
     private void Awake()
     {
@@ -60,7 +64,7 @@ public class PlayerInteraction : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally || SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene)
         {
             return;
         }
@@ -341,9 +345,18 @@ public class PlayerInteraction : NetworkBehaviour
         }
     }
 
+    public void ResetForSceneLoad()
+    {
+        heldObject = null;
+        pendingGrabObject = null;
+        ClearOutline();
+        SetLookLock(false);
+        UpdateTarget(null, Vector3.zero, false);
+    }
+
     private void OnDisable()
     {
-        if (heldObject != null && (!IsSpawned || IsOwner))
+        if (heldObject != null && IsControlledLocally)
         {
             heldObject.RequestDrop(playSound: false);
             heldObject = null;

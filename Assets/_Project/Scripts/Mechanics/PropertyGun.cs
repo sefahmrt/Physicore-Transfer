@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 public enum InvalidGunActionType
 {
@@ -183,6 +184,9 @@ public class PropertyGun : NetworkBehaviour
     private readonly List<Material> activeStreamMaterials = new List<Material>();
 
     public PropertyDefinition StoredProperty => storedProperty;
+    public bool IsControlledLocally => IsSpawned
+        ? IsOwner
+        : (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening);
 
     private void Awake()
     {
@@ -295,8 +299,32 @@ public class PropertyGun : NetworkBehaviour
             StartCoreTransition(emptyCoreColor, 0f, emptyCoreColor, false, true);
         }
 
-        if (!IsSpawned || IsOwner)
+        if (IsControlledLocally)
         {
+            UpdateGunActionPrompt();
+        }
+    }
+
+    public void ResetForSceneLoad()
+    {
+        StopAllCoroutines();
+        CleanupAllStreams();
+        SetTetherActive(false);
+        storedProperty = null;
+        currentRecoilOffset = Vector3.zero;
+        currentRecoilPitch = 0f;
+        isInvalidWobbleActive = false;
+
+        if (IsSpawned && IsServer)
+        {
+            networkStoredProperty.Value = ObjectPropertyType.None;
+        }
+
+        StartCoreTransition(emptyCoreColor, 0f, emptyCoreColor, false, true);
+
+        if (IsControlledLocally)
+        {
+            OnStoredPropertyChanged?.Invoke(null);
             UpdateGunActionPrompt();
         }
     }
@@ -305,7 +333,7 @@ public class PropertyGun : NetworkBehaviour
     {
         UpdateCoreTransition();
 
-        if (!IsOwner)
+        if (!IsControlledLocally || SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene)
         {
             return;
         }
@@ -335,7 +363,7 @@ public class PropertyGun : NetworkBehaviour
 
     private void LateUpdate()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally || SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene)
         {
             SetTetherActive(false);
             return;
@@ -982,7 +1010,7 @@ public class PropertyGun : NetworkBehaviour
 
     private void UpdateWeaponRecoil()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }
@@ -1000,7 +1028,7 @@ public class PropertyGun : NetworkBehaviour
 
     private void TriggerFireFeedback(float fovPunch)
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }
@@ -1016,7 +1044,7 @@ public class PropertyGun : NetworkBehaviour
 
     private void TryAbsorbOrSwap()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }
@@ -1104,7 +1132,7 @@ public class PropertyGun : NetworkBehaviour
 
     private void TryInject()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }

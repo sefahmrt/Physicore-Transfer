@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 
 public class LevelGoalZone : MonoBehaviour
@@ -11,8 +12,21 @@ public class LevelGoalZone : MonoBehaviour
             return;
         }
 
-        if (other.GetComponentInParent<FirstPersonController>() == null)
+        FirstPersonController player = other.GetComponentInParent<FirstPersonController>();
+        if (player == null)
         {
+            return;
+        }
+
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+        {
+            if (!player.IsOwner)
+            {
+                return;
+            }
+
+            triggered = true;
+            player.NotifyReachedGoalZone();
             return;
         }
 

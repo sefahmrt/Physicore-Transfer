@@ -120,6 +120,11 @@ public class PropertyReceiver : NetworkBehaviour
     {
         networkPropertyType.OnValueChanged -= HandleNetworkPropertyChanged;
         base.OnNetworkDespawn();
+
+        if (isShattered && NetworkObject != null && NetworkObject.InScenePlaced && gameObject.activeSelf)
+        {
+            gameObject.SetActive(false);
+        }
     }
 
     private void HandleNetworkPropertyChanged(ObjectPropertyType previousValue, ObjectPropertyType newValue)
@@ -671,7 +676,15 @@ public class PropertyReceiver : NetworkBehaviour
         yield return null;
         if (NetworkObject != null && NetworkObject.IsSpawned)
         {
-            NetworkObject.Despawn(true);
+            if (NetworkObject.InScenePlaced)
+            {
+                NetworkObject.Despawn(false);
+                gameObject.SetActive(false);
+            }
+            else
+            {
+                NetworkObject.Despawn(true);
+            }
         }
     }
 }

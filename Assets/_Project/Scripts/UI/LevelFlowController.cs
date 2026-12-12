@@ -22,6 +22,7 @@ public class LevelFlowController : MonoBehaviour
     [SerializeField] private FirstPersonController playerController;
     [Tooltip("Oyuncunun elindeki ozellik aktarma silahi. Bos ise otomatik bulunur.")]
     [SerializeField] private PropertyGun propertyGun;
+    [SerializeField] private GameObject staticScenePlayer;
 
     [Header("Top-Left HUD")]
     [Tooltip("Silah haznesindeki ozelligin rengini gosteren vurgu seridi.")]
@@ -118,6 +119,16 @@ public class LevelFlowController : MonoBehaviour
         activeInstance.RebindPropertyGun(gun);
     }
 
+    public static void NotifyLocalPlayerSpawned(FirstPersonController spawnedLocalPlayer)
+    {
+        if (activeInstance == null || spawnedLocalPlayer == null)
+        {
+            return;
+        }
+
+        activeInstance.BindAndPositionMultiplayerPlayer(spawnedLocalPlayer);
+    }
+
     private void RebindPropertyGun(PropertyGun gun)
     {
         if (propertyGun != null)
@@ -141,9 +152,10 @@ public class LevelFlowController : MonoBehaviour
         Time.timeScale = 1f;
         RuntimeUIBuilder.EnsureEventSystem();
 
+        ConfigureStaticScenePlayer(out Vector3 fallbackSpawnPos, out Quaternion fallbackSpawnRot, out bool hasFallbackSpawn);
         ResolveLocalPlayerController();
 
-        if (propertyGun == null)
+        if (propertyGun == null && !IsMultiplayerActive())
         {
             propertyGun = FindAnyObjectByType<PropertyGun>();
         }
@@ -152,6 +164,11 @@ public class LevelFlowController : MonoBehaviour
         {
             activeSpawnPosition = initialSpawnPoint.position;
             activeSpawnRotation = initialSpawnPoint.rotation;
+        }
+        else if (hasFallbackSpawn)
+        {
+            activeSpawnPosition = fallbackSpawnPos;
+            activeSpawnRotation = fallbackSpawnRot;
         }
         else if (playerController != null)
         {
@@ -189,6 +206,56 @@ public class LevelFlowController : MonoBehaviour
         }
     }
 
+    private void ConfigureStaticScenePlayer(out Vector3 spawnPos, out Quaternion spawnRot, out bool hasSpawn)
+    {
+        spawnPos = Vector3.zero;
+        spawnRot = Quaternion.identity;
+        hasSpawn = false;
+        bool multiplayer = IsMultiplayerActive();
+        Scene currentScene = SceneManager.GetActiveScene();
+
+        if (staticScenePlayer == null)
+        {
+            FirstPersonController[] allControllers = FindObjectsByType<FirstPersonController>(FindObjectsInactive.Include);
+            for (int i = 0; i < allControllers.Length; i++)
+            {
+                FirstPersonController candidate = allControllers[i];
+                if (candidate != null && !candidate.IsSpawned && candidate.gameObject.scene == currentScene)
+                {
+                    staticScenePlayer = candidate.gameObject;
+                    break;
+                }
+            }
+        }
+
+        if (staticScenePlayer != null)
+        {
+            spawnPos = staticScenePlayer.transform.position;
+            spawnRot = staticScenePlayer.transform.rotation;
+            hasSpawn = true;
+
+            if (multiplayer)
+            {
+                if (staticScenePlayer.activeSelf)
+                {
+                    staticScenePlayer.SetActive(false);
+                }
+                if (playerController != null && playerController.gameObject == staticScenePlayer)
+                {
+                    playerController = null;
+                }
+                if (propertyGun != null && propertyGun.transform.IsChildOf(staticScenePlayer.transform))
+                {
+                    propertyGun = null;
+                }
+            }
+            else if (!staticScenePlayer.activeSelf)
+            {
+                staticScenePlayer.SetActive(true);
+            }
+        }
+    }
+
     private void OnEnable()
     {
         if (propertyGun != null)
@@ -219,11 +286,56 @@ public class LevelFlowController : MonoBehaviour
         FirstPersonController localPlayer = ResolveLocalPlayerController();
         if (localPlayer != null)
         {
-            localPlayer.AllowEscapeCursorToggle = false;
-            localPlayer.SetCursorLock(true);
+            if (IsMultiplayerActive())
+            {
+                BindAndPositionMultiplayerPlayer(localPlayer);
+            }
+            else
+            {
+                localPlayer.AllowEscapeCursorToggle = false;
+                localPlayer.SetCursorLock(true);
+            }
         }
 
         HandleStoredPropertyChanged(propertyGun != null ? propertyGun.StoredProperty : null);
+    }
+
+    private void BindAndPositionMultiplayerPlayer(FirstPersonController localPlayer)
+    {
+        playerController = localPlayer;
+        localPlayer.AllowEscapeCursorToggle = false;
+        Vector3 spawnPos = ComputeMultiplayerSpawnPosition(activeSpawnPosition, activeSpawnRotation);
+        localPlayer.TeleportTo(spawnPos, activeSpawnRotation);
+        localPlayer.RefreshSceneActivationState();
+    }
+
+    private Vector3 ComputeMultiplayerSpawnPosition(Vector3 basePos, Quaternion baseRot)
+    {
+        if (!IsMultiplayerActive() || NetworkManager.Singleton == null || NetworkManager.Singleton.IsServer)
+        {
+            return basePos;
+        }
+
+        Vector3 right = baseRot * Vector3.right;
+        Vector3 back = baseRot * Vector3.back;
+        Vector3[] candidates =
+        {
+            basePos + right * 0.9f,
+            basePos - right * 0.9f,
+            basePos + back * 0.95f
+        };
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            Vector3 p0 = candidates[i] + Vector3.up * 0.45f;
+            Vector3 p1 = candidates[i] + Vector3.up * 1.45f;
+            if (!Physics.CheckCapsule(p0, p1, 0.32f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return candidates[i];
+            }
+        }
+
+        return basePos;
     }
 
     private void Update()
@@ -250,13 +362,18 @@ public class LevelFlowController : MonoBehaviour
         }
         else if (!isPaused && !isCompleted && Keyboard.current.rKey.wasPressedThisFrame)
         {
+            if (IsMultiplayerActive() && !IsNetworkHostOrServer())
+            {
+                return;
+            }
+
             AudioManager.Play(SfxId.Respawn);
             restartFromCheckpoint = hasCheckpoint;
             if (hasCheckpoint)
             {
                 TutorialPanelController.RestoreCheckpointOnNextLoad();
             }
-            SceneFlowManager.RestartCurrentScene();
+            ExecuteRestartCurrentLevel();
         }
     }
 
@@ -307,14 +424,14 @@ public class LevelFlowController : MonoBehaviour
         if (pauseRestartButton != null)
         {
             pauseRestartButton.onClick.RemoveAllListeners();
-            pauseRestartButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
+            pauseRestartButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ExecuteRestartCurrentLevel(); });
             UiButtonHoverSfx.Attach(pauseRestartButton);
         }
 
         if (pauseMenuButton != null)
         {
             pauseMenuButton.onClick.RemoveAllListeners();
-            pauseMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
+            pauseMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ExecuteReturnToMainMenu(); });
             UiButtonHoverSfx.Attach(pauseMenuButton);
         }
 
@@ -338,14 +455,8 @@ public class LevelFlowController : MonoBehaviour
             nextLevelButton.onClick.AddListener(() =>
             {
                 AudioManager.Play(SfxId.UiClick);
-                if (!string.IsNullOrEmpty(nextSceneName))
-                {
-                    SceneFlowManager.LoadScene(nextSceneName);
-                }
-                else
-                {
-                    SceneFlowManager.LoadScene(SceneFlowManager.Level1Scene);
-                }
+                string targetScene = !string.IsNullOrEmpty(nextSceneName) ? nextSceneName : SceneFlowManager.Level1Scene;
+                ExecuteLoadTargetLevel(targetScene);
             });
             UiButtonHoverSfx.Attach(nextLevelButton);
         }
@@ -353,16 +464,80 @@ public class LevelFlowController : MonoBehaviour
         if (completeReplayButton != null)
         {
             completeReplayButton.onClick.RemoveAllListeners();
-            completeReplayButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.RestartCurrentScene(); });
+            completeReplayButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ExecuteRestartCurrentLevel(); });
             UiButtonHoverSfx.Attach(completeReplayButton);
         }
 
         if (completeMenuButton != null)
         {
             completeMenuButton.onClick.RemoveAllListeners();
-            completeMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadMainMenu(); });
+            completeMenuButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); ExecuteReturnToMainMenu(); });
             UiButtonHoverSfx.Attach(completeMenuButton);
         }
+    }
+
+    private bool IsNetworkHostOrServer()
+    {
+        return NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && NetworkManager.Singleton.IsServer;
+    }
+
+    private void ExecuteLoadTargetLevel(string targetScene)
+    {
+        if (string.IsNullOrEmpty(targetScene))
+        {
+            return;
+        }
+
+        ClearSavedCheckpoint();
+        Time.timeScale = 1f;
+
+        if (IsMultiplayerActive())
+        {
+            if (IsNetworkHostOrServer() && NetworkManager.Singleton.SceneManager != null)
+            {
+                NetworkManager.Singleton.SceneManager.LoadScene(targetScene, LoadSceneMode.Single);
+            }
+            return;
+        }
+
+        SceneFlowManager.LoadScene(targetScene);
+    }
+
+    private void ExecuteRestartCurrentLevel()
+    {
+        Time.timeScale = 1f;
+
+        if (IsMultiplayerActive())
+        {
+            if (IsNetworkHostOrServer() && NetworkManager.Singleton.SceneManager != null)
+            {
+                string currentSceneName = SceneManager.GetActiveScene().name;
+                if (!string.IsNullOrEmpty(currentSceneName))
+                {
+                    NetworkManager.Singleton.SceneManager.LoadScene(currentSceneName, LoadSceneMode.Single);
+                }
+            }
+            return;
+        }
+
+        SceneFlowManager.RestartCurrentScene();
+    }
+
+    private void ExecuteReturnToMainMenu()
+    {
+        Time.timeScale = 1f;
+        if (IsMultiplayerActive())
+        {
+            if (RelayLobbyManager.Instance != null)
+            {
+                RelayLobbyManager.Instance.ShutdownSession();
+            }
+            else if (NetworkManager.Singleton != null)
+            {
+                NetworkManager.Singleton.Shutdown();
+            }
+        }
+        SceneFlowManager.LoadMainMenu();
     }
 
     private void HandleLanguageChanged(Language _)
@@ -491,9 +666,18 @@ public class LevelFlowController : MonoBehaviour
             resumeButtonLabel.text = LocalizationManager.Get("pause_resume");
         }
 
+        bool isClientOnly = IsMultiplayerActive() && !IsNetworkHostOrServer();
+
+        if (pauseRestartButton != null)
+        {
+            pauseRestartButton.interactable = !isClientOnly;
+        }
+
         if (pauseRestartButtonLabel != null)
         {
-            pauseRestartButtonLabel.text = LocalizationManager.Get("pause_restart");
+            pauseRestartButtonLabel.text = isClientOnly
+                ? LocalizationManager.Get("relay_wait_host_btn")
+                : LocalizationManager.Get("pause_restart");
         }
 
         if (pauseMenuButtonLabel != null)
@@ -520,16 +704,28 @@ public class LevelFlowController : MonoBehaviour
             completeLevelNameText.text = localizedTitle;
         }
 
+        if (nextLevelButton != null)
+        {
+            nextLevelButton.interactable = !isClientOnly;
+        }
+
         if (nextLevelButtonLabel != null)
         {
-            nextLevelButtonLabel.text = hasNext
-                ? LocalizationManager.Get("complete_next")
-                : LocalizationManager.Get("complete_from_start");
+            nextLevelButtonLabel.text = isClientOnly
+                ? LocalizationManager.Get("relay_wait_host_btn")
+                : (hasNext ? LocalizationManager.Get("complete_next") : LocalizationManager.Get("complete_from_start"));
+        }
+
+        if (completeReplayButton != null)
+        {
+            completeReplayButton.interactable = !isClientOnly;
         }
 
         if (completeReplayButtonLabel != null)
         {
-            completeReplayButtonLabel.text = LocalizationManager.Get("complete_replay");
+            completeReplayButtonLabel.text = isClientOnly
+                ? LocalizationManager.Get("relay_wait_host_btn")
+                : LocalizationManager.Get("complete_replay");
         }
 
         if (completeMenuButtonLabel != null)

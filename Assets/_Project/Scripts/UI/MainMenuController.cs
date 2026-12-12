@@ -298,7 +298,7 @@ public class MainMenuController : MonoBehaviour
         if (testButton != null)
         {
             testButton.onClick.RemoveAllListeners();
-            testButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadScene(SceneFlowManager.TestScene); });
+            testButton.onClick.AddListener(() => { AudioManager.Play(SfxId.UiClick); LoadMenuTargetScene(SceneFlowManager.TestScene); });
             UiButtonHoverSfx.Attach(testButton);
         }
 
@@ -517,10 +517,30 @@ public class MainMenuController : MonoBehaviour
                 levelLabel,
                 title,
                 isUnlocked,
-                () => { AudioManager.Play(SfxId.UiClick); SceneFlowManager.LoadScene(sceneToLoad); }
+                () => { AudioManager.Play(SfxId.UiClick); LoadMenuTargetScene(sceneToLoad); }
             );
         }
 
         RefreshPageNavigationUI(totalLevels, totalPages);
+    }
+
+    private static void LoadMenuTargetScene(string sceneName)
+    {
+        if (string.IsNullOrEmpty(sceneName))
+        {
+            return;
+        }
+
+        if (RelayLobbyManager.Instance != null && RelayLobbyManager.Instance.IsMultiplayerActive)
+        {
+            if (RelayLobbyManager.Instance.IsHostSession)
+            {
+                RelayLobbyManager.Instance.StartMultiplayerGame(sceneName);
+            }
+            return;
+        }
+
+        LevelFlowController.ClearSavedCheckpoint();
+        SceneFlowManager.LoadScene(sceneName);
     }
 }

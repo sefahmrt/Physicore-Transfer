@@ -1,6 +1,8 @@
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : NetworkBehaviour
@@ -150,7 +152,13 @@ public class FirstPersonController : NetworkBehaviour
     private float swimStrokeTimer;
     private bool isOnSlippery;
     private Camera[] playerCameras;
+    private Renderer[] playerRenderers;
     private AudioListener playerAudioListener;
+    private NetworkTransform playerNetworkTransform;
+
+    public bool IsControlledLocally => IsSpawned
+        ? IsOwner
+        : (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening);
 
     public bool IsLookLocked
     {
@@ -173,6 +181,7 @@ public class FirstPersonController : NetworkBehaviour
     private void Awake()
     {
         characterController = GetComponent<CharacterController>();
+        playerNetworkTransform = GetComponent<NetworkTransform>();
         if (playerCamera == null && cameraHolder != null)
         {
             playerCamera = cameraHolder.GetComponentInChildren<Camera>(true);
@@ -182,27 +191,28 @@ public class FirstPersonController : NetworkBehaviour
             defaultCameraLocalPos = cameraHolder.localPosition;
         }
         playerCameras = GetComponentsInChildren<Camera>(true);
+        playerRenderers = GetComponentsInChildren<Renderer>(true);
         playerAudioListener = GetComponentInChildren<AudioListener>(true);
         SetLocalCameraAndAudioEnabled(false);
+    }
+
+    private void Start()
+    {
+        if (!IsSpawned && IsControlledLocally)
+        {
+            RefreshSceneActivationState();
+            ApplyControlsSettings();
+        }
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        SetLocalCameraAndAudioEnabled(IsOwner);
+        RefreshSceneActivationState();
         if (IsOwner)
         {
-            LevelFlowController flowController = FindAnyObjectByType<LevelFlowController>();
-            if (flowController != null)
-            {
-                AllowEscapeCursorToggle = false;
-                SetCursorLock(!flowController.IsPaused);
-            }
-            else
-            {
-                SetCursorLock(true);
-            }
             ApplyControlsSettings();
+            LevelFlowController.NotifyLocalPlayerSpawned(this);
         }
     }
 
@@ -214,6 +224,92 @@ public class FirstPersonController : NetworkBehaviour
             AudioManager.SetLoop(SfxId.WaterUnderwaterLoop, false);
         }
         base.OnNetworkDespawn();
+    }
+
+    private static bool IsInMainMenuScene()
+    {
+        return SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene;
+    }
+
+    public void RefreshSceneActivationState()
+    {
+        bool inMenu = IsInMainMenuScene();
+        bool enableLocalView = IsControlledLocally && !inMenu;
+        SetLocalCameraAndAudioEnabled(enableLocalView);
+        SetRenderersVisible(!inMenu);
+
+        if (inMenu)
+        {
+            if (IsControlledLocally)
+            {
+                isCursorLocked = false;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            return;
+        }
+
+        if (IsControlledLocally)
+        {
+            LevelFlowController flowController = FindAnyObjectByType<LevelFlowController>();
+            if (flowController != null)
+            {
+                AllowEscapeCursorToggle = false;
+                SetCursorLock(!flowController.IsPaused);
+            }
+            else
+            {
+                SetCursorLock(true);
+            }
+
+            PropertyGun gun = GetComponentInChildren<PropertyGun>(true);
+            PlayerInteraction interaction = GetComponent<PlayerInteraction>();
+            InteractionUI.BindLocalPlayer(interaction, gun);
+            LevelFlowController.BindLocalPropertyGun(gun);
+            TutorialPanelController.BindLocalPlayer(this, gun);
+        }
+    }
+
+    private void SetRenderersVisible(bool visible)
+    {
+        if (playerRenderers == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < playerRenderers.Length; i++)
+        {
+            if (playerRenderers[i] != null && !(playerRenderers[i] is LineRenderer))
+            {
+                playerRenderers[i].enabled = visible;
+            }
+        }
+    }
+
+    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        AudioManager.SetLoop(SfxId.SlipperySlideLoop, false);
+        AudioManager.SetLoop(SfxId.WaterUnderwaterLoop, false);
+        waterContact = false;
+        wasSwimming = false;
+        hasWaterSurface = false;
+        activeWaterProperty = null;
+        currentHorizontalVelocity = Vector3.zero;
+        verticalVelocity = Vector3.zero;
+
+        PlayerInteraction interaction = GetComponent<PlayerInteraction>();
+        if (interaction != null)
+        {
+            interaction.ResetForSceneLoad();
+        }
+
+        PropertyGun gun = GetComponentInChildren<PropertyGun>(true);
+        if (gun != null)
+        {
+            gun.ResetForSceneLoad();
+        }
+
+        RefreshSceneActivationState();
     }
 
     private void SetLocalCameraAndAudioEnabled(bool isLocalOwner)
@@ -240,12 +336,14 @@ public class FirstPersonController : NetworkBehaviour
 
     private void OnEnable()
     {
+        SceneManager.sceneLoaded += HandleSceneLoaded;
         SettingsManager.OnControlsSettingsChanged += ApplyControlsSettings;
         ApplyControlsSettings();
     }
 
     private void OnDisable()
     {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
         SettingsManager.OnControlsSettingsChanged -= ApplyControlsSettings;
     }
 
@@ -262,7 +360,7 @@ public class FirstPersonController : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsOwner)
+        if (!IsControlledLocally || IsInMainMenuScene())
         {
             return;
         }
@@ -322,6 +420,45 @@ public class FirstPersonController : NetworkBehaviour
         if (characterController != null)
         {
             characterController.enabled = wasEnabled;
+        }
+
+        if (IsSpawned && IsOwner && playerNetworkTransform != null)
+        {
+            playerNetworkTransform.Teleport(worldPosition, worldRotation, transform.localScale);
+        }
+    }
+
+    public void NotifyReachedGoalZone()
+    {
+        if (!IsSpawned)
+        {
+            LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
+            if (flow != null)
+            {
+                flow.CompleteLevel();
+            }
+            return;
+        }
+
+        if (IsOwner)
+        {
+            NotifyReachedGoalServerRpc();
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void NotifyReachedGoalServerRpc()
+    {
+        BroadcastGoalReachedRpc();
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastGoalReachedRpc()
+    {
+        LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
+        if (flow != null)
+        {
+            flow.CompleteLevel();
         }
     }
 
@@ -844,7 +981,7 @@ public class FirstPersonController : NetworkBehaviour
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }
@@ -945,7 +1082,7 @@ public class FirstPersonController : NetworkBehaviour
 
     public void SetCursorLock(bool locked)
     {
-        if (!IsOwner)
+        if (!IsControlledLocally)
         {
             return;
         }

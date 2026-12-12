@@ -158,7 +158,27 @@ public class LocalizationManager : MonoBehaviour
         { "settings_color_red", ("Kırmızı", "Red") },
         { "settings_color_yellow", ("Sarı", "Yellow") },
         { "settings_hud_visible", ("HUD Görünür", "Show HUD") },
-        { "settings_hud_scale", ("HUD Boyutu", "HUD Scale") }
+        { "settings_hud_scale", ("HUD Boyutu", "HUD Scale") },
+
+        { "relay_host_btn", ("ONLINE ODA KUR", "HOST ONLINE") },
+        { "relay_start_btn", ("BAŞLAT (BÖLÜM 1)", "START (LEVEL 1)") },
+        { "relay_join_btn", ("KATIL", "JOIN") },
+        { "relay_copy_btn", ("KOPYALA", "COPY") },
+        { "relay_copied_btn", ("KOPYALANDI!", "COPIED!") },
+        { "relay_leave_btn", ("AYRIL", "LEAVE") },
+        { "relay_code_placeholder", ("ODA KODU", "ROOM CODE") },
+        { "relay_code_empty", ("KOD: ------", "CODE: ------") },
+        { "relay_code_fmt", ("KOD: <color=#39FF14>{0}</color>", "CODE: <color=#39FF14>{0}</color>") },
+        { "relay_hud_code_fmt", ("ODA KODU: <color=#39FF14>{0}</color>", "ROOM CODE: <color=#39FF14>{0}</color>") },
+        { "relay_status_idle", ("Çevrimiçi 2 Kişilik Eşli Oyun (Unity Relay)", "Online 2-Player Co-op (Unity Relay)") },
+        { "relay_status_creating", ("Relay odası oluşturuluyor...", "Creating Relay room...") },
+        { "relay_status_host_waiting_fmt", ("Oda hazır ({0}/2) — Kodu paylaş veya oyunu başlat", "Room ready ({0}/2) — Share code or start game") },
+        { "relay_status_host_ready_fmt", ("Oyuncu bağlandı ({0}/2) — Başlatmaya hazır!", "Player connected ({0}/2) — Ready to start!") },
+        { "relay_status_joining", ("Odaya bağlanılıyor...", "Joining room...") },
+        { "relay_status_client_connected", ("Bağlandı! Kurucunun oyunu başlatması bekleniyor...", "Connected! Waiting for host to start...") },
+        { "relay_status_invalid_code", ("Lütfen 6 haneli geçerli bir oda kodu girin.", "Please enter a valid 6-digit room code.") },
+        { "relay_status_error_fmt", ("Bağlantı hatası: {0}", "Connection error: {0}") },
+        { "relay_wait_host_btn", ("KURUCU BEKLENİYOR...", "WAITING FOR HOST...") }
     };
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
