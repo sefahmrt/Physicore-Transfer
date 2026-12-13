@@ -9,13 +9,16 @@ public class PitRespawnZone : MonoBehaviour
             return;
         }
 
-        if (other.TryGetComponent(out FirstPersonController _))
+        if (other.TryGetComponent(out FirstPersonController player))
         {
-            LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
-            if (flow != null)
+            if (player.IsControlledLocally)
             {
-                flow.RespawnPlayer();
-                AudioManager.Play(SfxId.Respawn);
+                LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
+                if (flow != null)
+                {
+                    flow.RespawnPlayer();
+                    AudioManager.Play(SfxId.Respawn);
+                }
             }
             return;
         }

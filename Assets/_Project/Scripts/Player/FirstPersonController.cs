@@ -156,6 +156,17 @@ public class FirstPersonController : NetworkBehaviour
     private AudioListener playerAudioListener;
     private NetworkTransform playerNetworkTransform;
 
+    private const float VerticalRotationSyncThreshold = 0.5f;
+    private const float RemoteLookSmoothSpeed = 18f;
+
+    private readonly NetworkVariable<float> networkVerticalRotation =
+        new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+    private float lastSyncedVerticalRotation;
+    private float remoteVerticalRotation;
+
     public bool IsControlledLocally => IsSpawned
         ? IsOwner
         : (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening);
@@ -211,8 +222,18 @@ public class FirstPersonController : NetworkBehaviour
         RefreshSceneActivationState();
         if (IsOwner)
         {
+            networkVerticalRotation.Value = verticalRotation;
+            lastSyncedVerticalRotation = verticalRotation;
             ApplyControlsSettings();
             LevelFlowController.NotifyLocalPlayerSpawned(this);
+        }
+        else
+        {
+            remoteVerticalRotation = networkVerticalRotation.Value;
+            if (cameraHolder != null)
+            {
+                cameraHolder.localRotation = Quaternion.Euler(remoteVerticalRotation, 0f, 0f);
+            }
         }
     }
 
@@ -360,8 +381,14 @@ public class FirstPersonController : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsControlledLocally || IsInMainMenuScene())
+        if (IsInMainMenuScene())
         {
+            return;
+        }
+
+        if (!IsControlledLocally)
+        {
+            UpdateRemoteVerticalLook();
             return;
         }
 
@@ -387,46 +414,52 @@ public class FirstPersonController : NetworkBehaviour
     }
 
     public void TeleportTo(Vector3 worldPosition, Quaternion worldRotation)
+{
+    bool wasEnabled = characterController != null && characterController.enabled;
+    if (characterController != null)
     {
-        bool wasEnabled = characterController != null && characterController.enabled;
-        if (characterController != null)
-        {
-            characterController.enabled = false;
-        }
-
-        transform.SetPositionAndRotation(worldPosition, worldRotation);
-        currentHorizontalVelocity = Vector3.zero;
-        verticalVelocity = Vector3.zero;
-        peakFallSpeed = 0f;
-        surfaceSpeedMultiplier = 1f;
-        surfaceAccelerationMultiplier = 1f;
-        surfaceEffectTimer = 0f;
-        wasOnSpeedBoost = false;
-        isBoostGliding = false;
-        activeJumpPad = null;
-        jumpPadBounceMultiplier = 1f;
-        jumpPadCooldownTimer = 0f;
-        verticalRotation = 0f;
-        waterExitGraceTimer = 0f;
-        waterCameraBlend = 0f;
-        smoothedStrafeRoll = 0f;
-        waterSwayApplied = false;
-
-        if (cameraHolder != null)
-        {
-            cameraHolder.localRotation = Quaternion.identity;
-        }
-
-        if (characterController != null)
-        {
-            characterController.enabled = wasEnabled;
-        }
-
-        if (IsSpawned && IsOwner && playerNetworkTransform != null)
-        {
-            playerNetworkTransform.Teleport(worldPosition, worldRotation, transform.localScale);
-        }
+        characterController.enabled = false;
     }
+
+    transform.SetPositionAndRotation(worldPosition, worldRotation);
+    currentHorizontalVelocity = Vector3.zero;
+    verticalVelocity = Vector3.zero;
+    peakFallSpeed = 0f;
+    surfaceSpeedMultiplier = 1f;
+    surfaceAccelerationMultiplier = 1f;
+    surfaceEffectTimer = 0f;
+    wasOnSpeedBoost = false;
+    isBoostGliding = false;
+    activeJumpPad = null;
+    jumpPadBounceMultiplier = 1f;
+    jumpPadCooldownTimer = 0f;
+    verticalRotation = 0f;
+    waterExitGraceTimer = 0f;
+    waterCameraBlend = 0f;
+    smoothedStrafeRoll = 0f;
+    waterSwayApplied = false;
+
+    if (cameraHolder != null)
+    {
+        cameraHolder.localRotation = Quaternion.identity;
+    }
+
+    if (IsSpawned && IsOwner)
+    {
+        networkVerticalRotation.Value = 0f;
+        lastSyncedVerticalRotation = 0f;
+    }
+
+    if (characterController != null)
+    {
+        characterController.enabled = wasEnabled;
+    }
+
+    if (IsSpawned && IsOwner && playerNetworkTransform != null && playerNetworkTransform.CanCommitToTransform)
+    {
+        playerNetworkTransform.Teleport(worldPosition, worldRotation, transform.localScale);
+    }
+}
 
     public void NotifyReachedGoalZone()
     {
@@ -462,6 +495,40 @@ public class FirstPersonController : NetworkBehaviour
         }
     }
 
+    public void NotifyReachedCheckpoint(int checkpointIndex, Vector3 position, Quaternion rotation)
+    {
+        if (!IsSpawned)
+        {
+            LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
+            if (flow != null)
+            {
+                flow.ApplySharedCheckpoint(checkpointIndex, position, rotation, true);
+            }
+            return;
+        }
+
+        if (IsOwner)
+        {
+            NotifyReachedCheckpointServerRpc(checkpointIndex, position, rotation);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void NotifyReachedCheckpointServerRpc(int checkpointIndex, Vector3 position, Quaternion rotation)
+    {
+        BroadcastCheckpointActivatedRpc(checkpointIndex, position, rotation);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void BroadcastCheckpointActivatedRpc(int checkpointIndex, Vector3 position, Quaternion rotation)
+    {
+        LevelFlowController flow = FindAnyObjectByType<LevelFlowController>();
+        if (flow != null)
+        {
+            flow.ApplySharedCheckpoint(checkpointIndex, position, rotation, true);
+        }
+    }
+
     public void AddFovImpulse(float amount)
     {
         fovImpulseOffset = amount;
@@ -483,6 +550,24 @@ public class FirstPersonController : NetworkBehaviour
         verticalRotation -= verticalInput * mouseSensitivity;
         verticalRotation = Mathf.Clamp(verticalRotation, -maxLookAngle, maxLookAngle);
         cameraHolder.localRotation = Quaternion.Euler(verticalRotation, 0f, 0f);
+
+        if (IsSpawned && IsOwner && Mathf.Abs(verticalRotation - lastSyncedVerticalRotation) >= VerticalRotationSyncThreshold)
+        {
+            networkVerticalRotation.Value = verticalRotation;
+            lastSyncedVerticalRotation = verticalRotation;
+        }
+    }
+
+    private void UpdateRemoteVerticalLook()
+    {
+        if (!IsSpawned || cameraHolder == null)
+        {
+            return;
+        }
+
+        float targetPitch = networkVerticalRotation.Value;
+        remoteVerticalRotation = Mathf.Lerp(remoteVerticalRotation, targetPitch, 1f - Mathf.Exp(-RemoteLookSmoothSpeed * Time.deltaTime));
+        cameraHolder.localRotation = Quaternion.Euler(remoteVerticalRotation, 0f, 0f);
     }
 
     private void HandleMovement()

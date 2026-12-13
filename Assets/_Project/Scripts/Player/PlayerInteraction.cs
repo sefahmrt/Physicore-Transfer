@@ -376,6 +376,12 @@ public class PlayerInteraction : NetworkBehaviour
             return true;
         }
 
+        if (IsSpawned && GrabbableObject.TryGetHeldByClient(OwnerClientId, out GrabbableObject networkedHeld))
+        {
+            grabWorldPoint = networkedHeld.GetCurrentGrabWorldPoint();
+            return true;
+        }
+
         grabWorldPoint = Vector3.zero;
         return false;
     }

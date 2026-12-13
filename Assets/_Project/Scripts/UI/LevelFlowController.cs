@@ -92,6 +92,8 @@ public class LevelFlowController : MonoBehaviour
     private Vector3 activeSpawnPosition;
     private Quaternion activeSpawnRotation;
     private bool hasCheckpoint;
+    private CheckpointZone[] sceneCheckpoints;
+    private int activeCheckpointIndex = -1;
     private float elapsedSeconds;
     private int lastDisplayedSecond = -1;
     private TextMeshProUGUI hudTimerText;
@@ -182,6 +184,7 @@ public class LevelFlowController : MonoBehaviour
         }
 
         ResolveSceneDefaults();
+        CacheSceneCheckpoints();
         if (restartFromCheckpoint && hasSavedCheckpoint && savedCheckpointScene == SceneManager.GetActiveScene().name)
         {
             activeSpawnPosition = savedCheckpointPosition;
@@ -362,8 +365,10 @@ public class LevelFlowController : MonoBehaviour
         }
         else if (!isPaused && !isCompleted && Keyboard.current.rKey.wasPressedThisFrame)
         {
-            if (IsMultiplayerActive() && !IsNetworkHostOrServer())
+            if (IsMultiplayerActive())
             {
+                AudioManager.Play(SfxId.Respawn);
+                RespawnPlayer();
                 return;
             }
 
@@ -734,6 +739,65 @@ public class LevelFlowController : MonoBehaviour
         }
     }
 
+    private void CacheSceneCheckpoints()
+    {
+        sceneCheckpoints = FindObjectsByType<CheckpointZone>(FindObjectsInactive.Include);
+        if (sceneCheckpoints == null || sceneCheckpoints.Length <= 1)
+        {
+            return;
+        }
+
+        System.Array.Sort(sceneCheckpoints, (a, b) =>
+        {
+            int nameCmp = string.CompareOrdinal(a.gameObject.name, b.gameObject.name);
+            if (nameCmp != 0) return nameCmp;
+            int xCmp = a.transform.position.x.CompareTo(b.transform.position.x);
+            if (xCmp != 0) return xCmp;
+            int yCmp = a.transform.position.y.CompareTo(b.transform.position.y);
+            if (yCmp != 0) return yCmp;
+            return a.transform.position.z.CompareTo(b.transform.position.z);
+        });
+    }
+
+    public int GetCheckpointIndex(CheckpointZone zone)
+    {
+        if (zone == null || sceneCheckpoints == null)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < sceneCheckpoints.Length; i++)
+        {
+            if (sceneCheckpoints[i] == zone)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public void ApplySharedCheckpoint(int checkpointIndex, Vector3 position, Quaternion rotation, bool playSfx)
+    {
+        if (hasCheckpoint && checkpointIndex >= 0 && checkpointIndex == activeCheckpointIndex)
+        {
+            return;
+        }
+
+        activeCheckpointIndex = checkpointIndex;
+        SetCheckpoint(position, rotation);
+
+        if (sceneCheckpoints != null && checkpointIndex >= 0 && checkpointIndex < sceneCheckpoints.Length && sceneCheckpoints[checkpointIndex] != null)
+        {
+            sceneCheckpoints[checkpointIndex].MarkActivatedFromNetwork();
+        }
+
+        if (playSfx)
+        {
+            AudioManager.Play(SfxId.Checkpoint);
+        }
+    }
+
     public void SetCheckpoint(Vector3 position, Quaternion rotation)
     {
         activeSpawnPosition = position;
@@ -795,7 +859,8 @@ public class LevelFlowController : MonoBehaviour
         FirstPersonController localPlayer = ResolveLocalPlayerController();
         if (localPlayer != null)
         {
-            localPlayer.TeleportTo(activeSpawnPosition, activeSpawnRotation);
+            Vector3 spawnPos = ComputeMultiplayerSpawnPosition(activeSpawnPosition, activeSpawnRotation);
+            localPlayer.TeleportTo(spawnPos, activeSpawnRotation);
         }
     }
 

@@ -243,6 +243,7 @@ public class PropertyGun : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         networkStoredProperty.OnValueChanged -= HandleNetworkStoredPropertyChanged;
+        SetTetherActive(false);
         base.OnNetworkDespawn();
     }
 
@@ -363,7 +364,13 @@ public class PropertyGun : NetworkBehaviour
 
     private void LateUpdate()
     {
-        if (!IsControlledLocally || SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene)
+        if (SceneManager.GetActiveScene().name == SceneFlowManager.MainMenuScene)
+        {
+            SetTetherActive(false);
+            return;
+        }
+
+        if (!IsControlledLocally && !IsSpawned)
         {
             SetTetherActive(false);
             return;

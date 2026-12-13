@@ -7,6 +7,11 @@ public class CheckpointZone : MonoBehaviour
 
     private bool activated;
 
+    public void MarkActivatedFromNetwork()
+    {
+        activated = true;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (activated || other == null)
@@ -14,7 +19,8 @@ public class CheckpointZone : MonoBehaviour
             return;
         }
 
-        if (other.GetComponentInParent<FirstPersonController>() == null)
+        FirstPersonController player = other.GetComponentInParent<FirstPersonController>();
+        if (player == null || !player.IsControlledLocally)
         {
             return;
         }
@@ -23,9 +29,9 @@ public class CheckpointZone : MonoBehaviour
         if (flow != null)
         {
             Transform target = checkpointSpawnPoint != null ? checkpointSpawnPoint : transform;
-            flow.SetCheckpoint(target.position, target.rotation);
+            int checkpointIndex = flow.GetCheckpointIndex(this);
             activated = true;
-            AudioManager.Play(SfxId.Checkpoint);
+            player.NotifyReachedCheckpoint(checkpointIndex, target.position, target.rotation);
         }
     }
 }

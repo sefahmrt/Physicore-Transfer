@@ -84,14 +84,39 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
         public Collider playerCollider;
     }
 
+    private static readonly List<GrabbableObject> ActiveGrabbables = new List<GrabbableObject>();
+
     public static event Action OnAnyGrabbed;
     public static event Action OnAnyThrown;
 
     public bool IsHeld => IsSpawned ? networkIsHeld.Value : isHeld;
+    public ulong HolderClientId => IsSpawned ? networkHolderClientId.Value : ulong.MaxValue;
     public bool IsHeldByLocalPlayer => IsSpawned
         ? (networkIsHeld.Value && NetworkManager.Singleton != null && networkHolderClientId.Value == NetworkManager.Singleton.LocalClientId)
         : isHeld;
     public bool IsLockedInteraction => IsHeld;
+
+    public static bool TryGetHeldByClient(ulong clientId, out GrabbableObject heldObject)
+    {
+        for (int i = ActiveGrabbables.Count - 1; i >= 0; i--)
+        {
+            GrabbableObject candidate = ActiveGrabbables[i];
+            if (candidate == null)
+            {
+                ActiveGrabbables.RemoveAt(i);
+                continue;
+            }
+
+            if (candidate.IsSpawned && candidate.IsHeld && candidate.HolderClientId == clientId)
+            {
+                heldObject = candidate;
+                return true;
+            }
+        }
+
+        heldObject = null;
+        return false;
+    }
 
     private string cachedPrompt;
     private bool cachedIsHeld;
@@ -125,6 +150,14 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
         ownColliders = GetComponentsInChildren<Collider>();
         ignoredPlayerCollisionPairs.Capacity = ownColliders.Length;
         LocalizationManager.OnLanguageChanged += InvalidatePromptCache;
+    }
+
+    private void OnEnable()
+    {
+        if (!ActiveGrabbables.Contains(this))
+        {
+            ActiveGrabbables.Add(this);
+        }
     }
 
     public override void OnNetworkSpawn()
@@ -185,6 +218,7 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
 
     public override void OnDestroy()
     {
+        ActiveGrabbables.Remove(this);
         LocalizationManager.OnLanguageChanged -= InvalidatePromptCache;
         base.OnDestroy();
     }
@@ -644,7 +678,8 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
 
     public Vector3 GetCurrentGrabWorldPoint()
     {
-        return transform.position + transform.rotation * localGrabOffset;
+        Vector3 offset = IsSpawned ? networkLocalGrabOffset.Value : localGrabOffset;
+        return transform.position + transform.rotation * offset;
     }
 
     private Vector3 GetPhysicsGrabWorldPoint()
@@ -1149,6 +1184,7 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
 
     private void OnDisable()
     {
+        ActiveGrabbables.Remove(this);
         if (!IsSpawned || IsServer)
         {
             Drop(playSound: false);
