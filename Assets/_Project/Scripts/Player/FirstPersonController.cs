@@ -106,6 +106,12 @@ public class FirstPersonController : NetworkBehaviour
     [SerializeField] private float sprintStepInterval = 0.34f;
     [SerializeField] private float minFootstepSpeed = 0.8f;
 
+    [Header("Visual & Animation")]
+    [SerializeField] private Transform visualBodyRoot;
+    [SerializeField] private Animator characterAnimator;
+    [SerializeField] private float stationarySpeedThreshold = 0.1f;
+    [SerializeField] private float animationSpeedSmooth = 14f;
+
     private CharacterController characterController;
     private Vector3 currentHorizontalVelocity;
     private Vector3 verticalVelocity;
@@ -153,18 +159,57 @@ public class FirstPersonController : NetworkBehaviour
     private bool isOnSlippery;
     private Camera[] playerCameras;
     private Renderer[] playerRenderers;
+    private Renderer[] visualBodyRenderers;
     private AudioListener playerAudioListener;
     private NetworkTransform playerNetworkTransform;
+    private float smoothedAnimationSpeed;
+    private bool animatorInitialized;
+    private bool pendingJumpAnimation;
+    private bool activeJumpAirborne;
+    private float ungroundedAnimationTimer;
+    private bool lastAppliedAnimationGrounded = true;
+    private ushort lastObservedJumpSequence;
+    private bool hasMoveDirectionParameter;
 
     private const float VerticalRotationSyncThreshold = 0.5f;
     private const float RemoteLookSmoothSpeed = 18f;
+    private const float HorizontalSpeedSyncThreshold = 0.05f;
+    private const float LedgeFallGroundedGraceDuration = 0.06f;
+    private const float JumpLaunchTransitionDuration = 0.06f;
+    private const float AirbornePoseNormalizedTime = 0.95f;
+    private static readonly int SpeedParamHash = Animator.StringToHash("Speed");
+    private static readonly int IsGroundedParamHash = Animator.StringToHash("IsGrounded");
+    private static readonly int JumpParamHash = Animator.StringToHash("Jump");
+    private static readonly int JumpStateHash = Animator.StringToHash("Jump");
+    private static readonly int MoveDirectionHash = Animator.StringToHash("MoveDirection");
 
     private readonly NetworkVariable<float> networkVerticalRotation =
         new NetworkVariable<float>(
             0f,
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<float> networkHorizontalSpeed =
+        new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> networkIsGrounded =
+        new NetworkVariable<bool>(
+            true,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<ushort> networkJumpSequence =
+        new NetworkVariable<ushort>(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> networkIsMovingBackward =
+        new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
     private float lastSyncedVerticalRotation;
+    private float lastSyncedHorizontalSpeed;
     private float remoteVerticalRotation;
 
     public bool IsControlledLocally => IsSpawned
@@ -183,6 +228,7 @@ public class FirstPersonController : NetworkBehaviour
 
     public bool IsGrounded => characterController != null && characterController.isGrounded;
     public bool IsSwimming => IsSwimmingNow();
+    public bool IsSprinting => isSprinting;
 
     private bool IsSwimmingNow()
     {
@@ -203,6 +249,17 @@ public class FirstPersonController : NetworkBehaviour
         }
         playerCameras = GetComponentsInChildren<Camera>(true);
         playerRenderers = GetComponentsInChildren<Renderer>(true);
+        if (visualBodyRoot == null)
+        {
+            visualBodyRoot = transform.Find("VisualBody");
+        }
+        if (characterAnimator == null && visualBodyRoot != null)
+        {
+            characterAnimator = visualBodyRoot.GetComponentInChildren<Animator>(true);
+        }
+        visualBodyRenderers = visualBodyRoot != null
+            ? visualBodyRoot.GetComponentsInChildren<Renderer>(true)
+            : System.Array.Empty<Renderer>();
         playerAudioListener = GetComponentInChildren<AudioListener>(true);
         SetLocalCameraAndAudioEnabled(false);
     }
@@ -224,6 +281,15 @@ public class FirstPersonController : NetworkBehaviour
         {
             networkVerticalRotation.Value = verticalRotation;
             lastSyncedVerticalRotation = verticalRotation;
+            networkHorizontalSpeed.Value = 0f;
+            lastSyncedHorizontalSpeed = 0f;
+            networkIsGrounded.Value = true;
+            networkIsMovingBackward.Value = false;
+            lastObservedJumpSequence = networkJumpSequence.Value;
+            pendingJumpAnimation = false;
+            activeJumpAirborne = false;
+            ungroundedAnimationTimer = 0f;
+            ApplyAnimationState(0f, true, false, true, false);
             ApplyControlsSettings();
             LevelFlowController.NotifyLocalPlayerSpawned(this);
         }
@@ -234,6 +300,9 @@ public class FirstPersonController : NetworkBehaviour
             {
                 cameraHolder.localRotation = Quaternion.Euler(remoteVerticalRotation, 0f, 0f);
             }
+            smoothedAnimationSpeed = networkHorizontalSpeed.Value;
+            lastObservedJumpSequence = networkJumpSequence.Value;
+            ApplyAnimationState(smoothedAnimationSpeed, networkIsGrounded.Value, false, true, networkIsMovingBackward.Value);
         }
     }
 
@@ -298,13 +367,33 @@ public class FirstPersonController : NetworkBehaviour
             return;
         }
 
+        bool showVisualBody = visible;
         for (int i = 0; i < playerRenderers.Length; i++)
         {
-            if (playerRenderers[i] != null && !(playerRenderers[i] is LineRenderer))
+            Renderer currentRenderer = playerRenderers[i];
+            if (currentRenderer != null && !(currentRenderer is LineRenderer))
             {
-                playerRenderers[i].enabled = visible;
+                currentRenderer.enabled = IsVisualBodyRenderer(currentRenderer) ? showVisualBody : visible;
             }
         }
+    }
+
+    private bool IsVisualBodyRenderer(Renderer targetRenderer)
+    {
+        if (visualBodyRenderers == null || targetRenderer == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < visualBodyRenderers.Length; i++)
+        {
+            if (visualBodyRenderers[i] == targetRenderer)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -317,6 +406,18 @@ public class FirstPersonController : NetworkBehaviour
         activeWaterProperty = null;
         currentHorizontalVelocity = Vector3.zero;
         verticalVelocity = Vector3.zero;
+        smoothedAnimationSpeed = 0f;
+        pendingJumpAnimation = false;
+        activeJumpAirborne = false;
+        ungroundedAnimationTimer = 0f;
+        if (IsSpawned && IsOwner)
+        {
+            networkHorizontalSpeed.Value = 0f;
+            lastSyncedHorizontalSpeed = 0f;
+            networkIsGrounded.Value = true;
+            networkIsMovingBackward.Value = false;
+        }
+        ApplyAnimationState(0f, true, false, true, false);
 
         PlayerInteraction interaction = GetComponent<PlayerInteraction>();
         if (interaction != null)
@@ -389,6 +490,19 @@ public class FirstPersonController : NetworkBehaviour
         if (!IsControlledLocally)
         {
             UpdateRemoteVerticalLook();
+            bool remoteGrounded = !IsSpawned || networkIsGrounded.Value;
+            bool remoteJumpTriggered = false;
+            if (IsSpawned)
+            {
+                ushort syncedJumpSequence = networkJumpSequence.Value;
+                if (syncedJumpSequence != lastObservedJumpSequence)
+                {
+                    lastObservedJumpSequence = syncedJumpSequence;
+                    remoteJumpTriggered = true;
+                }
+            }
+            bool remoteMovingBackward = IsSpawned && networkIsMovingBackward.Value;
+            UpdateCharacterAnimation(IsSpawned ? networkHorizontalSpeed.Value : 0f, remoteGrounded, remoteJumpTriggered, remoteMovingBackward);
             return;
         }
 
@@ -399,6 +513,8 @@ public class FirstPersonController : NetworkBehaviour
 
         if (Time.timeScale <= 0f || !isCursorLocked)
         {
+            bool pausedGrounded = ResolveLocalAnimationGrounded(false, 0f);
+            SyncAnimationState(0f, pausedGrounded, false, false);
             return;
         }
 
@@ -408,6 +524,20 @@ public class FirstPersonController : NetworkBehaviour
         }
 
         HandleMovement();
+        bool jumpTriggeredThisFrame = pendingJumpAnimation;
+        pendingJumpAnimation = false;
+        bool animationGrounded = ResolveLocalAnimationGrounded(jumpTriggeredThisFrame, Time.deltaTime);
+        float horizontalSpeed = Mathf.Sqrt(
+            currentHorizontalVelocity.x * currentHorizontalVelocity.x +
+            currentHorizontalVelocity.z * currentHorizontalVelocity.z);
+        bool isMovingBackward = false;
+        if (horizontalSpeed > 0.15f)
+        {
+            Vector3 horizontalVel = new Vector3(currentHorizontalVelocity.x, 0f, currentHorizontalVelocity.z);
+            float forwardDot = Vector3.Dot(horizontalVel.normalized, transform.forward);
+            isMovingBackward = forwardDot < -0.15f;
+        }
+        SyncAnimationState(horizontalSpeed, animationGrounded, jumpTriggeredThisFrame, isMovingBackward);
         UpdateWaterCameraBlend();
         HandleFovFeedback();
         HandleWaterCameraSway();
@@ -448,7 +578,16 @@ public class FirstPersonController : NetworkBehaviour
     {
         networkVerticalRotation.Value = 0f;
         lastSyncedVerticalRotation = 0f;
+        networkHorizontalSpeed.Value = 0f;
+        lastSyncedHorizontalSpeed = 0f;
+        networkIsGrounded.Value = true;
+        networkIsMovingBackward.Value = false;
     }
+    smoothedAnimationSpeed = 0f;
+    pendingJumpAnimation = false;
+    activeJumpAirborne = false;
+    ungroundedAnimationTimer = 0f;
+    ApplyAnimationState(0f, true, false, true, false);
 
     if (characterController != null)
     {
@@ -570,6 +709,159 @@ public class FirstPersonController : NetworkBehaviour
         cameraHolder.localRotation = Quaternion.Euler(remoteVerticalRotation, 0f, 0f);
     }
 
+    private bool ResolveLocalAnimationGrounded(bool jumpTriggeredThisFrame, float deltaTime)
+    {
+        if (jumpTriggeredThisFrame)
+        {
+            activeJumpAirborne = true;
+            ungroundedAnimationTimer = LedgeFallGroundedGraceDuration;
+            return false;
+        }
+
+        if (IsSwimmingNow())
+        {
+            activeJumpAirborne = false;
+            ungroundedAnimationTimer = 0f;
+            return true;
+        }
+
+        bool controllerGrounded = characterController != null && characterController.isGrounded && verticalVelocity.y <= 0.1f;
+        if (controllerGrounded)
+        {
+            activeJumpAirborne = false;
+            ungroundedAnimationTimer = 0f;
+            return true;
+        }
+
+        ungroundedAnimationTimer += deltaTime;
+        if (activeJumpAirborne)
+        {
+            return false;
+        }
+
+        return ungroundedAnimationTimer < LedgeFallGroundedGraceDuration;
+    }
+
+    private void SyncAnimationState(float horizontalSpeed, bool isGrounded, bool jumpTriggered, bool isMovingBackward)
+    {
+        if (horizontalSpeed < stationarySpeedThreshold)
+        {
+            horizontalSpeed = 0f;
+        }
+
+        if (IsSpawned && IsOwner)
+        {
+            bool becameZero = horizontalSpeed == 0f && lastSyncedHorizontalSpeed > 0f;
+            if (becameZero || Mathf.Abs(horizontalSpeed - lastSyncedHorizontalSpeed) >= HorizontalSpeedSyncThreshold)
+            {
+                networkHorizontalSpeed.Value = horizontalSpeed;
+                lastSyncedHorizontalSpeed = horizontalSpeed;
+            }
+
+            if (networkIsGrounded.Value != isGrounded)
+            {
+                networkIsGrounded.Value = isGrounded;
+            }
+
+            if (networkIsMovingBackward.Value != isMovingBackward)
+            {
+                networkIsMovingBackward.Value = isMovingBackward;
+            }
+
+            if (jumpTriggered)
+            {
+                unchecked
+                {
+                    networkJumpSequence.Value++;
+                }
+                lastObservedJumpSequence = networkJumpSequence.Value;
+            }
+        }
+
+        UpdateCharacterAnimation(horizontalSpeed, isGrounded, jumpTriggered, isMovingBackward);
+    }
+
+    private void UpdateCharacterAnimation(float targetSpeed, bool isGrounded, bool jumpTriggered, bool isMovingBackward)
+    {
+        if (characterAnimator == null || !characterAnimator.isActiveAndEnabled)
+        {
+            return;
+        }
+
+        float blendFactor = 1f - Mathf.Exp(-animationSpeedSmooth * Time.deltaTime);
+        smoothedAnimationSpeed = Mathf.Lerp(smoothedAnimationSpeed, targetSpeed, blendFactor);
+        if (targetSpeed <= 0f && smoothedAnimationSpeed < stationarySpeedThreshold)
+        {
+            smoothedAnimationSpeed = 0f;
+        }
+
+        ApplyAnimationState(smoothedAnimationSpeed, isGrounded, jumpTriggered, !animatorInitialized, isMovingBackward);
+    }
+
+    private void ApplyAnimationState(float speed, bool isGrounded, bool jumpTriggered, bool forceRefresh, bool isMovingBackward)
+    {
+        if (characterAnimator == null || !characterAnimator.isActiveAndEnabled)
+        {
+            return;
+        }
+
+        if (!animatorInitialized)
+        {
+            hasMoveDirectionParameter = false;
+            AnimatorControllerParameter[] parameters = characterAnimator.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].nameHash == MoveDirectionHash)
+                {
+                    hasMoveDirectionParameter = true;
+                    break;
+                }
+            }
+        }
+
+        animatorInitialized = true;
+        if (characterAnimator.speed != 1f)
+        {
+            characterAnimator.speed = 1f;
+        }
+
+        float appliedSpeed = speed < stationarySpeedThreshold ? 0f : speed;
+        characterAnimator.SetFloat(SpeedParamHash, appliedSpeed);
+        characterAnimator.SetBool(IsGroundedParamHash, isGrounded);
+        if (hasMoveDirectionParameter)
+        {
+            characterAnimator.SetFloat(MoveDirectionHash, isMovingBackward ? -1f : 1f);
+        }
+
+        if (jumpTriggered)
+        {
+            AnimatorStateInfo currentState = characterAnimator.GetCurrentAnimatorStateInfo(0);
+            bool inOrEnteringJump = currentState.shortNameHash == JumpStateHash ||
+                (characterAnimator.IsInTransition(0) && characterAnimator.GetNextAnimatorStateInfo(0).shortNameHash == JumpStateHash);
+
+            characterAnimator.ResetTrigger(JumpParamHash);
+            if (inOrEnteringJump)
+            {
+                characterAnimator.CrossFadeInFixedTime(JumpStateHash, JumpLaunchTransitionDuration, 0, 0f);
+            }
+            else
+            {
+                characterAnimator.SetTrigger(JumpParamHash);
+            }
+        }
+        else if (forceRefresh && !isGrounded)
+        {
+            characterAnimator.ResetTrigger(JumpParamHash);
+            characterAnimator.Play(JumpStateHash, 0, AirbornePoseNormalizedTime);
+        }
+        else if (isGrounded && (!lastAppliedAnimationGrounded || forceRefresh))
+        {
+            characterAnimator.ResetTrigger(JumpParamHash);
+        }
+
+        lastAppliedAnimationGrounded = isGrounded;
+    }
+
     private void HandleMovement()
     {
         if (Keyboard.current == null)
@@ -648,21 +940,22 @@ public class FirstPersonController : NetworkBehaviour
             vaulted = true;
         }
 
+        bool canSprintForward = inputVector.y > 0.1f;
         if (sprintModeIndex == 1)
         {
-            if (Keyboard.current.leftShiftKey.wasPressedThisFrame)
+            if (Keyboard.current.leftShiftKey.wasPressedThisFrame && canSprintForward)
             {
                 sprintToggleActive = !sprintToggleActive;
             }
-            if (inputVector.sqrMagnitude <= 0.01f)
+            if (!canSprintForward)
             {
                 sprintToggleActive = false;
             }
-            isSprinting = sprintToggleActive && inputVector.sqrMagnitude > 0.01f;
+            isSprinting = sprintToggleActive && canSprintForward;
         }
         else
         {
-            isSprinting = Keyboard.current.leftShiftKey.isPressed && inputVector.sqrMagnitude > 0.01f;
+            isSprinting = Keyboard.current.leftShiftKey.isPressed && canSprintForward;
         }
         float baseSpeed = isSprinting ? sprintSpeed : walkSpeed;
 
@@ -854,6 +1147,7 @@ public class FirstPersonController : NetworkBehaviour
 
             wasOnSpeedBoost = false;
             peakFallSpeed = 0f;
+            pendingJumpAnimation = true;
         }
 
         float activeGravity = gravity;
@@ -913,6 +1207,7 @@ public class FirstPersonController : NetworkBehaviour
         waterExitGraceTimer = waterExitGraceDuration;
         peakFallSpeed = 0f;
         isBoostGliding = false;
+        pendingJumpAnimation = true;
     }
 
     private void TryTriggerBoostRampLaunch()
@@ -1154,6 +1449,7 @@ public class FirstPersonController : NetworkBehaviour
             peakFallSpeed = 0f;
             jumpPadBounceMultiplier *= bounceDamping;
             jumpPadCooldownTimer = 0.15f;
+            pendingJumpAnimation = true;
         }
     }
 

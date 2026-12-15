@@ -652,7 +652,7 @@ public class GrabbableObject : NetworkBehaviour, IInteractable
         }
 
         objectRigidbody.useGravity = wasUsingGravity;
-        objectRigidbody.isKinematic = wasKinematic;
+        objectRigidbody.isKinematic = false;
         objectRigidbody.collisionDetectionMode = previousCollisionMode;
         objectRigidbody.interpolation = previousInterpolation;
         objectRigidbody.linearDamping = previousLinearDamping;

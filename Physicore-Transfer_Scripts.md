@@ -1,8 +1,8 @@
-﻿# Physicore: Transfer — Tüm Proje Scriptleri (`Physicore-Transfer_Scripts.md`)
+# Physicore-Transfer — Tüm Proje Scriptleri (`Physicore-Transfer_Scripts.md`)
 
-- **Son Güncelleme Tarihi:** 11 Aralık 2026 (`2026-12-11`)
+- **Son Güncelleme Tarihi:** 15 Aralık 2026 (`2026-12-15`)
 - **Kaynak Dizin:** `Assets/_Project/Scripts/`
-- **Toplam Script Sayısı:** 36
+- **Toplam Script Sayısı:** 40
 
 ## İçindekiler
 
@@ -30,9 +30,13 @@
   - `Assets/_Project/Scripts/Mechanics/ShatterEffect.cs`
   - `Assets/_Project/Scripts/Mechanics/SlidingDoor.cs`
   - `Assets/_Project/Scripts/Mechanics/WaterVolumeEffect.cs`
-- **Player** (2 dosya)
+- **Player** (6 dosya)
+  - `Assets/_Project/Scripts/Player/CameraHeadFollow.cs`
+  - `Assets/_Project/Scripts/Player/CharacterWeaponAndHeadIK.cs`
+  - `Assets/_Project/Scripts/Player/FirstPersonArmOnlyView.cs`
   - `Assets/_Project/Scripts/Player/FirstPersonController.cs`
   - `Assets/_Project/Scripts/Player/PlayerInteraction.cs`
+  - `Assets/_Project/Scripts/Player/WeaponShoulderPivot.cs`
 - **UI** (10 dosya)
   - `Assets/_Project/Scripts/UI/InteractionUI.cs`
   - `Assets/_Project/Scripts/UI/LevelCardView.cs`
@@ -7735,6 +7739,531 @@ public class PlayerInteraction : MonoBehaviour
 
         grabWorldPoint = Vector3.zero;
         return false;
+    }
+}
+```
+
+### `CameraHeadFollow.cs`
+
+**Yol:** `Assets/_Project/Scripts/Player/CameraHeadFollow.cs`
+
+```csharp
+using UnityEngine;
+
+public class CameraHeadFollow : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] private Animator characterAnimator;
+
+    [Header("Head Follow Settings")]
+    [SerializeField] private bool alwaysFollowHead = false;
+    [SerializeField] private float startFollowPitch = 5f;
+    [SerializeField] private float fullFollowPitch = 35f;
+    [SerializeField] private Vector3 eyeOffsetFromHead = new Vector3(0f, 0.1f, 0.16f);
+    [SerializeField] private float positionSmoothSpeed = 20f;
+
+    private Transform headBone;
+    private Vector3 initialLocalPosition;
+
+    private void Awake()
+    {
+        initialLocalPosition = transform.localPosition;
+
+        if (characterAnimator != null)
+        {
+            headBone = characterAnimator.GetBoneTransform(HumanBodyBones.Head);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (headBone == null)
+        {
+            return;
+        }
+
+        Transform parentTransform = transform.parent;
+        if (parentTransform == null)
+        {
+            return;
+        }
+
+        float followWeight = CalculateFollowWeight();
+        Vector3 headLocalPosition = parentTransform.InverseTransformPoint(headBone.position);
+        Vector3 headTargetLocalPosition = headLocalPosition + eyeOffsetFromHead;
+        Vector3 desiredLocalPosition = Vector3.Lerp(initialLocalPosition, headTargetLocalPosition, followWeight);
+
+        float blend = 1f - Mathf.Exp(-positionSmoothSpeed * Time.deltaTime);
+        transform.localPosition = Vector3.Lerp(transform.localPosition, desiredLocalPosition, blend);
+    }
+
+    private float CalculateFollowWeight()
+    {
+        if (alwaysFollowHead)
+        {
+            return 1f;
+        }
+
+        float pitch = NormalizeAngle(transform.localEulerAngles.x);
+        if (pitch <= startFollowPitch)
+        {
+            return 0f;
+        }
+
+        if (fullFollowPitch <= startFollowPitch)
+        {
+            return 1f;
+        }
+
+        return Mathf.Clamp01((pitch - startFollowPitch) / (fullFollowPitch - startFollowPitch));
+    }
+
+    private float NormalizeAngle(float angle)
+    {
+        if (angle > 180f)
+        {
+            angle -= 360f;
+        }
+
+        return angle;
+    }
+}
+```
+
+### `CharacterWeaponAndHeadIK.cs`
+
+**Yol:** `Assets/_Project/Scripts/Player/CharacterWeaponAndHeadIK.cs`
+
+```csharp
+using UnityEngine;
+
+[RequireComponent(typeof(Animator))]
+public class CharacterWeaponAndHeadIK : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] private Transform cameraTransform;
+    [SerializeField] private Transform rightHandGrip;
+    [SerializeField] private Transform leftHandGrip;
+    [SerializeField] private Transform rightElbowHint;
+
+    [Header("Head Look Settings")]
+    [SerializeField] [Range(0f, 1f)] private float lookWeight = 1f;
+    [SerializeField] [Range(0f, 1f)] private float bodyLookWeight = 0.25f;
+    [SerializeField] [Range(0f, 1f)] private float headLookWeight = 1f;
+    [SerializeField] [Range(0f, 1f)] private float clampWeight = 0.3f;
+    [SerializeField] private float lookAheadDistance = 15f;
+
+    [Header("Hand IK Settings")]
+    [SerializeField] [Range(0f, 1f)] private float rightHandWeight = 1f;
+    [SerializeField] [Range(0f, 1f)] private float leftHandWeight = 0f;
+    [SerializeField] [Range(0f, 1f)] private float elbowHintWeight = 0.5f;
+    [SerializeField] private float ikBlendSpeed = 12f;
+
+    private Animator characterAnimator;
+    private float currentRightHandWeight;
+    private float currentLeftHandWeight;
+    private bool isHoldingWeapon = true;
+
+    private void Awake()
+    {
+        characterAnimator = GetComponent<Animator>();
+    }
+
+    public void SetWeaponHoldingState(bool holding)
+    {
+        isHoldingWeapon = holding;
+    }
+
+    private void OnAnimatorIK(int layerIndex)
+    {
+        if (characterAnimator == null)
+        {
+            return;
+        }
+
+        ApplyHeadLookIK();
+        ApplyHandIK();
+    }
+
+    private void ApplyHeadLookIK()
+    {
+        if (cameraTransform == null)
+        {
+            characterAnimator.SetLookAtWeight(0f);
+            return;
+        }
+
+        Vector3 lookTarget = cameraTransform.position + cameraTransform.forward * lookAheadDistance;
+        characterAnimator.SetLookAtWeight(lookWeight, bodyLookWeight, headLookWeight, 0f, clampWeight);
+        characterAnimator.SetLookAtPosition(lookTarget);
+    }
+
+    private void ApplyHandIK()
+    {
+        float targetRightWeight = isHoldingWeapon && rightHandGrip != null ? rightHandWeight : 0f;
+        float targetLeftWeight = isHoldingWeapon && leftHandGrip != null ? leftHandWeight : 0f;
+
+        currentRightHandWeight = Mathf.MoveTowards(currentRightHandWeight, targetRightWeight, ikBlendSpeed * Time.deltaTime);
+        currentLeftHandWeight = Mathf.MoveTowards(currentLeftHandWeight, targetLeftWeight, ikBlendSpeed * Time.deltaTime);
+
+        characterAnimator.SetIKPositionWeight(AvatarIKGoal.RightHand, currentRightHandWeight);
+        characterAnimator.SetIKRotationWeight(AvatarIKGoal.RightHand, currentRightHandWeight);
+
+        if (rightHandGrip != null)
+        {
+            characterAnimator.SetIKPosition(AvatarIKGoal.RightHand, rightHandGrip.position);
+            characterAnimator.SetIKRotation(AvatarIKGoal.RightHand, rightHandGrip.rotation);
+        }
+
+        if (rightElbowHint != null && currentRightHandWeight > 0.01f)
+        {
+            characterAnimator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, currentRightHandWeight * elbowHintWeight);
+            characterAnimator.SetIKHintPosition(AvatarIKHint.RightElbow, rightElbowHint.position);
+        }
+        else
+        {
+            characterAnimator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0f);
+        }
+
+        characterAnimator.SetIKPositionWeight(AvatarIKGoal.LeftHand, currentLeftHandWeight);
+        characterAnimator.SetIKRotationWeight(AvatarIKGoal.LeftHand, currentLeftHandWeight);
+
+        if (leftHandGrip != null)
+        {
+            characterAnimator.SetIKPosition(AvatarIKGoal.LeftHand, leftHandGrip.position);
+            characterAnimator.SetIKRotation(AvatarIKGoal.LeftHand, leftHandGrip.rotation);
+        }
+    }
+}
+```
+
+### `FirstPersonArmOnlyView.cs`
+
+**Yol:** `Assets/_Project/Scripts/Player/FirstPersonArmOnlyView.cs`
+
+```csharp
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public class FirstPersonArmOnlyView : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] private Animator characterAnimator;
+    [SerializeField] private SkinnedMeshRenderer bodyRenderer;
+
+    [Header("Visible Arms")]
+    [SerializeField] private bool showRightArm = true;
+    [SerializeField] private bool showLeftArm = false;
+    [SerializeField] private bool includeShoulder = false;
+    [SerializeField][Range(0.1f, 0.9f)] private float armWeightThreshold = 0.5f;
+
+    [Header("Rendering")]
+    [SerializeField] private bool renderOnWeaponLayer = true;
+    [SerializeField] private string weaponLayerName = "WeaponViewmodel";
+    [SerializeField] private bool keepBodyShadow = true;
+
+    private Mesh runtimeArmMesh;
+
+    private void Start()
+    {
+        if (!IsLocalPlayer())
+        {
+            return;
+        }
+
+        ApplyArmOnlyView();
+    }
+
+    private void OnDestroy()
+    {
+        if (runtimeArmMesh != null)
+        {
+            Destroy(runtimeArmMesh);
+        }
+    }
+
+    private bool IsLocalPlayer()
+    {
+        NetworkObject parentNetworkObject = GetComponentInParent<NetworkObject>();
+        return parentNetworkObject == null || !parentNetworkObject.IsSpawned || parentNetworkObject.IsOwner;
+    }
+
+    private void ApplyArmOnlyView()
+    {
+        if (characterAnimator == null || bodyRenderer == null)
+        {
+            return;
+        }
+
+        Mesh sourceMesh = bodyRenderer.sharedMesh;
+        if (sourceMesh == null)
+        {
+            return;
+        }
+
+        if (!sourceMesh.isReadable)
+        {
+            Debug.LogError("FirstPersonArmOnlyView: Enable Read/Write on the character FBX Model import settings.", this);
+            return;
+        }
+
+        HashSet<Transform> armBones = CollectArmBones();
+        if (armBones.Count == 0)
+        {
+            return;
+        }
+
+        runtimeArmMesh = BuildFilteredArmMesh(sourceMesh, armBones);
+        CreateArmRenderer(runtimeArmMesh);
+        HideOriginalBodyForLocalView();
+    }
+
+    private HashSet<Transform> CollectArmBones()
+    {
+        HashSet<Transform> result = new HashSet<Transform>();
+
+        if (showRightArm)
+        {
+            HumanBodyBones rightRoot = includeShoulder ? HumanBodyBones.RightShoulder : HumanBodyBones.RightUpperArm;
+            CollectHierarchy(characterAnimator.GetBoneTransform(rightRoot), result);
+        }
+
+        if (showLeftArm)
+        {
+            HumanBodyBones leftRoot = includeShoulder ? HumanBodyBones.LeftShoulder : HumanBodyBones.LeftUpperArm;
+            CollectHierarchy(characterAnimator.GetBoneTransform(leftRoot), result);
+        }
+
+        return result;
+    }
+
+    private void CollectHierarchy(Transform root, HashSet<Transform> targetSet)
+    {
+        if (root == null)
+        {
+            return;
+        }
+
+        targetSet.Add(root);
+        int childCount = root.childCount;
+        for (int i = 0; i < childCount; i++)
+        {
+            CollectHierarchy(root.GetChild(i), targetSet);
+        }
+    }
+
+    private Mesh BuildFilteredArmMesh(Mesh sourceMesh, HashSet<Transform> armBones)
+    {
+        Transform[] bones = bodyRenderer.bones;
+        bool[] isArmBone = new bool[bones.Length];
+        for (int i = 0; i < bones.Length; i++)
+        {
+            isArmBone[i] = armBones.Contains(bones[i]);
+        }
+
+        BoneWeight[] weights = sourceMesh.boneWeights;
+        bool[] isArmVertex = new bool[sourceMesh.vertexCount];
+        for (int i = 0; i < weights.Length; i++)
+        {
+            BoneWeight weight = weights[i];
+            float armWeight = 0f;
+
+            if (IsBoneMarked(weight.boneIndex0, isArmBone))
+            {
+                armWeight += weight.weight0;
+            }
+            if (IsBoneMarked(weight.boneIndex1, isArmBone))
+            {
+                armWeight += weight.weight1;
+            }
+            if (IsBoneMarked(weight.boneIndex2, isArmBone))
+            {
+                armWeight += weight.weight2;
+            }
+            if (IsBoneMarked(weight.boneIndex3, isArmBone))
+            {
+                armWeight += weight.weight3;
+            }
+
+            isArmVertex[i] = armWeight >= armWeightThreshold;
+        }
+
+        Mesh filteredMesh = Instantiate(sourceMesh);
+        filteredMesh.name = sourceMesh.name + "_FirstPersonArms";
+
+        List<int> filteredTriangles = new List<int>();
+        for (int subMeshIndex = 0; subMeshIndex < sourceMesh.subMeshCount; subMeshIndex++)
+        {
+            int[] sourceTriangles = sourceMesh.GetTriangles(subMeshIndex);
+            filteredTriangles.Clear();
+
+            for (int i = 0; i < sourceTriangles.Length; i += 3)
+            {
+                int v0 = sourceTriangles[i];
+                int v1 = sourceTriangles[i + 1];
+                int v2 = sourceTriangles[i + 2];
+
+                if (isArmVertex[v0] && isArmVertex[v1] && isArmVertex[v2])
+                {
+                    filteredTriangles.Add(v0);
+                    filteredTriangles.Add(v1);
+                    filteredTriangles.Add(v2);
+                }
+            }
+
+            filteredMesh.SetTriangles(filteredTriangles, subMeshIndex);
+        }
+
+        return filteredMesh;
+    }
+
+    private bool IsBoneMarked(int boneIndex, bool[] mask)
+    {
+        return boneIndex >= 0 && boneIndex < mask.Length && mask[boneIndex];
+    }
+
+    private void CreateArmRenderer(Mesh armMesh)
+    {
+        GameObject armObject = new GameObject("FirstPersonArmMesh");
+        armObject.transform.SetParent(bodyRenderer.transform.parent, false);
+        armObject.transform.localPosition = bodyRenderer.transform.localPosition;
+        armObject.transform.localRotation = bodyRenderer.transform.localRotation;
+        armObject.transform.localScale = bodyRenderer.transform.localScale;
+
+        if (renderOnWeaponLayer)
+        {
+            int targetLayer = LayerMask.NameToLayer(weaponLayerName);
+            if (targetLayer != -1)
+            {
+                armObject.layer = targetLayer;
+            }
+        }
+
+        SkinnedMeshRenderer armRenderer = armObject.AddComponent<SkinnedMeshRenderer>();
+        armRenderer.sharedMesh = armMesh;
+        armRenderer.sharedMaterials = bodyRenderer.sharedMaterials;
+        armRenderer.bones = bodyRenderer.bones;
+        armRenderer.rootBone = bodyRenderer.rootBone;
+        armRenderer.localBounds = bodyRenderer.localBounds;
+        armRenderer.updateWhenOffscreen = true;
+        armRenderer.shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    private void HideOriginalBodyForLocalView()
+    {
+        if (keepBodyShadow)
+        {
+            bodyRenderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+        }
+        else
+        {
+            bodyRenderer.enabled = false;
+        }
+    }
+}
+```
+
+### `WeaponShoulderPivot.cs`
+
+**Yol:** `Assets/_Project/Scripts/Player/WeaponShoulderPivot.cs`
+
+```csharp
+using UnityEngine;
+
+[DefaultExecutionOrder(50)]
+public class WeaponShoulderPivot : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] private Transform cameraHolder;
+    [SerializeField] private Animator characterAnimator;
+    [SerializeField] private Transform rightHandGrip;
+
+    [Header("Pitch Follow")]
+    [SerializeField] private float minPitch = -60f;
+    [SerializeField] private float maxPitch = 60f;
+    [SerializeField] private float followSpeed = 35f;
+    [SerializeField] private float upwardBackwardOffset = 0.08f;
+    [SerializeField] private float downwardForwardOffset = 0.06f;
+
+    [Header("Hand Reach Clamp")]
+    [SerializeField] private float allowedHandGap = 0.005f;
+    [SerializeField] private float maxHandPullDistance = 0.22f;
+
+    private Transform rightHandBone;
+    private Vector3 initialLocalPosition;
+    private Vector3 baseLocalPosition;
+
+    private void Awake()
+    {
+        initialLocalPosition = transform.localPosition;
+        baseLocalPosition = initialLocalPosition;
+
+        if (characterAnimator != null)
+        {
+            rightHandBone = characterAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+        }
+    }
+
+    private void Update()
+    {
+        if (cameraHolder == null)
+        {
+            return;
+        }
+
+        float rawPitch = NormalizeAngle(cameraHolder.localEulerAngles.x);
+        float clampedPitch = Mathf.Clamp(rawPitch, minPitch, maxPitch);
+        Quaternion targetRotation = Quaternion.Euler(clampedPitch, 0f, 0f);
+
+        float blend = 1f - Mathf.Exp(-followSpeed * Time.deltaTime);
+        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, blend);
+
+        float zOffset = 0f;
+        if (clampedPitch < 0f && minPitch < 0f)
+        {
+            float upRatio = clampedPitch / minPitch;
+            zOffset = -upRatio * upwardBackwardOffset;
+        }
+        else if (clampedPitch > 0f && maxPitch > 0f)
+        {
+            float downRatio = clampedPitch / maxPitch;
+            zOffset = downRatio * downwardForwardOffset;
+        }
+
+        Vector3 targetPosition = initialLocalPosition + new Vector3(0f, 0f, zOffset);
+        baseLocalPosition = Vector3.Lerp(baseLocalPosition, targetPosition, blend);
+        transform.localPosition = baseLocalPosition;
+    }
+
+    private void LateUpdate()
+    {
+        if (rightHandBone == null || rightHandGrip == null)
+        {
+            return;
+        }
+
+        Vector3 gripToHand = rightHandBone.position - rightHandGrip.position;
+        float distance = gripToHand.magnitude;
+
+        if (distance <= allowedHandGap)
+        {
+            return;
+        }
+
+        float pullAmount = Mathf.Min(distance - allowedHandGap, maxHandPullDistance);
+        transform.position += gripToHand.normalized * pullAmount;
+    }
+
+    private float NormalizeAngle(float angle)
+    {
+        if (angle > 180f)
+        {
+            angle -= 360f;
+        }
+
+        return angle;
     }
 }
 ```

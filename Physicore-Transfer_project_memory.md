@@ -1,8 +1,8 @@
-﻿# Physicore: Transfer — Güncel Proje Hafızası (`Physicore-Transfer_project_memory.md`)
+﻿# Physicore-Transfer — Güncel Proje Hafızası (`Physicore-Transfer_project_memory.md`)
 
 ## 1. Proje Künyesi ve Teknik Altyapı
 
-- **Son Güncelleme Tarihi:** 11 Aralık 2026 (`2026-12-11`)
+- **Son Güncelleme Tarihi:** 15 Aralık 2026 (`2026-12-15`)
 - **Unity Sürümü:** `6000.6.11f1` (`34837772f4f8`)
 - **Render Pipeline:** **Universal Render Pipeline (URP) `17.6.0`** (`com.unity.render-pipelines.universal`)
   - Aktif Pipeline Varlıkları: `Assets/Settings/PC_RPAsset.asset` (`PC_Renderer.asset`) ve `Mobile_RPAsset.asset` (`Mobile_Renderer.asset`), `DefaultVolumeProfile.asset`
@@ -17,13 +17,19 @@
 
 ```text
 Assets/_Project/
+├── PlayerAnimator.controller
 ├── TeddyAnimator.controller
 ├── Art/
+│   ├── character.fbx
 │   ├── Crate.fbx
 │   ├── Door.fbx
+│   ├── idle.fbx
+│   ├── jump.fbx
 │   ├── PressurePlate.fbx
 │   ├── PropertyGun.fbx
+│   ├── run.fbx
 │   ├── TeddyBear.fbx
+│   ├── walk.fbx
 │   ├── Materials/
 │   │   ├── BearAçıkKahverengi.mat
 │   │   ├── BearKoyuKahverengi.mat
@@ -72,6 +78,7 @@ Assets/_Project/
 │   ├── Crate.prefab
 │   ├── Door.prefab
 │   ├── Goal Zone.prefab
+│   ├── InitialSpawnPoint.prefab
 │   ├── LevelFlowCanvas.prefab
 │   ├── MainCanvas.prefab
 │   ├── Player.prefab
@@ -278,6 +285,8 @@ Tüm sahneler derlemeye dahildir (`enabled: 1`):
 - **`AudioManager`, `AudioManager.prefab`, `SceneFlowManager` & `ScreenFader`:** `AudioManager` (`Assets/_Project/Prefabs/AudioManager.prefab` ve `Assets/_Project/Audio/` altındaki müzik/SFX varlıklarıyla) 12 kanallı `AudioSource` havuzu, 2B/3B rastgele klip/pitch destekli genişletilmiş `SfxId` (ayak sesleri, zıplama pedi, hızlanma, su sıçraması/yüzme/sualtı döngüsü, kırılgan çatlama, taşıma döngüsü, UI hover/tıklama/kilitli tıklama/kaydırıcı, duraklatma, yeni rekor vb.) ve döngüsel ambiyans kanallarıyla çalışır. `UiButtonHoverSfx` UI butonlarına hover sesi ekler; `SfxEntryDrawer` Inspector'da her SFX kaydını enum adıyla başlıklandırır. `SceneFlowManager`, otomatik oluşturulan `ScreenFader` (`0.35s` kararma/açılma geçişi) üzerinden tüm sahne geçişlerini yürütür.
 
 ---
+
+- **Birinci Şahıs Karakter Animasyonu, IK ve Kol Görünümü (`PlayerAnimator.controller`):** `character.fbx` ve animasyon klipleri (`idle.fbx`, `walk.fbx`, `run.fbx`, `jump.fbx`) ile karakter modeli eklendi. `FirstPersonArmOnlyView` yerel oyuncuda yalnızca kol mesh'ini `WeaponViewmodel` katmanında gösterip gövdeyi gölgeye (`ShadowsOnly`) alır; `CharacterWeaponAndHeadIK` baş ve el IK hedeflerini (`OnAnimatorIK`) uygular; `WeaponShoulderPivot` silah omzunu kamera eğimine göre döndürür ve el mesafesini sınırlar; `CameraHeadFollow` kamera pozisyonunu baş kemiğine yumuşakça yaklaştırır. Ayrıca `InitialSpawnPoint.prefab` eklendi.
 
 ## 6. Bölümlerin Mekanik ve Akış Özeti (Level 1 – Level 8)
 
