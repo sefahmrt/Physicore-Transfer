@@ -147,6 +147,9 @@ public class WaterVolumeEffect : MonoBehaviour
 
     private bool isSolid;
     private float restTimer;
+    private Vector3 clientRestPosition;
+    private const float SupportProbeHeight = 0.25f;
+    private readonly Collider[] supportBuffer = new Collider[24];
     private Vector3 lastPosition, smoothVelocity, slosh, sloshVelocity, lastEffectiveVelocity, smoothAngularVelocity;
     private Quaternion lastRotation = Quaternion.identity;
     private float impactAgitation, carryAgitation, currentAgitation;
@@ -287,16 +290,27 @@ public class WaterVolumeEffect : MonoBehaviour
             outline.SetOutline(false);
         }
 
+        bool startSolid = false;
         if (HasPhysicsAuthority() && rb != null)
         {
             wasKinematic = rb.isKinematic;
             if (!rb.isKinematic)
             {
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-                rb.isKinematic = true;
+                bool airborne = rb.linearVelocity.sqrMagnitude > 0.04f || (!HasSupportBelow() && !IsInsideOtherWater());
+                if (airborne)
+                {
+                    startSolid = true;
+                }
+                else
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                    rb.isKinematic = true;
+                }
             }
         }
+
+        clientRestPosition = transform.position;
 
         for (int i = 0; i < volumeColliders.Length; i++)
         {
@@ -304,6 +318,11 @@ public class WaterVolumeEffect : MonoBehaviour
             {
                 volumeColliders[i].isTrigger = true;
             }
+        }
+
+        if (startSolid)
+        {
+            SetSolid(true);
         }
 
         Color baseBlockColor = new Color(0.75f, 0.75f, 0.78f, 1f);
@@ -545,8 +564,20 @@ public class WaterVolumeEffect : MonoBehaviour
                 rb.isKinematic = false;
             }
 
-            bool resting = !HasPhysicsAuthority() || rb == null
-                || (rb.linearVelocity.sqrMagnitude < 0.01f && rb.angularVelocity.sqrMagnitude < 0.04f);
+            bool resting;
+            if (rb == null)
+            {
+                resting = true;
+            }
+            else if (HasPhysicsAuthority())
+            {
+                resting = rb.linearVelocity.sqrMagnitude < 0.01f && rb.angularVelocity.sqrMagnitude < 0.04f;
+            }
+            else
+            {
+                resting = (transform.position - clientRestPosition).sqrMagnitude < 0.00005f;
+                clientRestPosition = transform.position;
+            }
             restTimer = resting ? restTimer + Time.deltaTime : 0f;
             if (restTimer > restDelay)
             {
@@ -768,6 +799,106 @@ public class WaterVolumeEffect : MonoBehaviour
         }
         mesh.RecalculateBounds();
         return mesh;
+    }
+
+    private Bounds GetVolumeBounds()
+    {
+        bool hasBounds = false;
+        Bounds combined = new Bounds(transform.position, Vector3.zero);
+        for (int i = 0; i < volumeColliders.Length; i++)
+        {
+            Collider col = volumeColliders[i];
+            if (col == null || !col.enabled)
+            {
+                continue;
+            }
+
+            if (!hasBounds)
+            {
+                combined = col.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                combined.Encapsulate(col.bounds);
+            }
+        }
+        return combined;
+    }
+
+    private bool IsOwnVolumeCollider(Collider col)
+    {
+        for (int i = 0; i < volumeColliders.Length; i++)
+        {
+            if (volumeColliders[i] == col)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasSupportBelow()
+    {
+        Bounds bounds = GetVolumeBounds();
+        float halfHeight = SupportProbeHeight * 0.5f;
+        Vector3 center = new Vector3(bounds.center.x, bounds.min.y - halfHeight + 0.02f, bounds.center.z);
+        Vector3 halfExtents = new Vector3(
+            Mathf.Max(0.05f, bounds.extents.x * 0.9f),
+            halfHeight,
+            Mathf.Max(0.05f, bounds.extents.z * 0.9f));
+
+        int count = Physics.OverlapBoxNonAlloc(center, halfExtents, supportBuffer, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            Collider other = supportBuffer[i];
+            if (other == null || other.isTrigger || IsOwnVolumeCollider(other))
+            {
+                continue;
+            }
+
+            if (other.GetComponentInParent<FirstPersonController>() != null)
+            {
+                continue;
+            }
+
+            if (other.bounds.max.y > bounds.min.y + 0.1f)
+            {
+                continue;
+            }
+
+            GrabbableObject otherGrabbable = other.GetComponentInParent<GrabbableObject>();
+            if (otherGrabbable != null && otherGrabbable.IsHeld)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsInsideOtherWater()
+    {
+        Bounds bounds = GetVolumeBounds();
+        int count = Physics.OverlapBoxNonAlloc(bounds.center, bounds.extents * 0.5f, supportBuffer, Quaternion.identity, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < count; i++)
+        {
+            Collider other = supportBuffer[i];
+            if (other == null || !other.isTrigger || IsOwnVolumeCollider(other))
+            {
+                continue;
+            }
+
+            WaterVolumeEffect otherWater = other.GetComponentInParent<WaterVolumeEffect>();
+            if (otherWater != null && otherWater != this && otherWater.isWaterActive)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasPhysicsAuthority()
@@ -1039,6 +1170,12 @@ public class WaterVolumeEffect : MonoBehaviour
 
         if (!HasPhysicsAuthority())
         {
+            return;
+        }
+
+        if (rb != null && !wasKinematic && (grabbable == null || !grabbable.IsHeld) && !HasSupportBelow() && !IsInsideOtherWater())
+        {
+            SetSolid(true);
             return;
         }
 

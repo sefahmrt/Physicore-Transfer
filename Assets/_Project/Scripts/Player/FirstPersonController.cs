@@ -21,6 +21,10 @@ public class FirstPersonController : NetworkBehaviour
     [Tooltip("Zemin kontrolunun yapilacagi katman maskesi.")]
     [SerializeField] private LayerMask groundLayer;
 
+    [Header("Jump Feel")]
+    [SerializeField] private float coyoteTime = 0.12f;
+    [SerializeField] private float jumpBufferTime = 0.12f;
+
     [Header("Look Settings")]
     [Tooltip("Dikey bakis acisinin uygulanacagi kamera tasiyici objesi.")]
     [SerializeField] private Transform cameraHolder;
@@ -116,6 +120,8 @@ public class FirstPersonController : NetworkBehaviour
     private Vector3 currentHorizontalVelocity;
     private Vector3 verticalVelocity;
     private float airTime;
+    private float coyoteTimer;
+    private float jumpBufferTimer;
     private float verticalRotation;
     private bool isCursorLocked = true;
     private bool isLookLocked;
@@ -544,61 +550,63 @@ public class FirstPersonController : NetworkBehaviour
     }
 
     public void TeleportTo(Vector3 worldPosition, Quaternion worldRotation)
-{
-    bool wasEnabled = characterController != null && characterController.enabled;
-    if (characterController != null)
     {
-        characterController.enabled = false;
-    }
+        bool wasEnabled = characterController != null && characterController.enabled;
+        if (characterController != null)
+        {
+            characterController.enabled = false;
+        }
 
-    transform.SetPositionAndRotation(worldPosition, worldRotation);
-    currentHorizontalVelocity = Vector3.zero;
-    verticalVelocity = Vector3.zero;
-    peakFallSpeed = 0f;
-    surfaceSpeedMultiplier = 1f;
-    surfaceAccelerationMultiplier = 1f;
-    surfaceEffectTimer = 0f;
-    wasOnSpeedBoost = false;
-    isBoostGliding = false;
-    activeJumpPad = null;
-    jumpPadBounceMultiplier = 1f;
-    jumpPadCooldownTimer = 0f;
-    verticalRotation = 0f;
-    waterExitGraceTimer = 0f;
-    waterCameraBlend = 0f;
-    smoothedStrafeRoll = 0f;
-    waterSwayApplied = false;
+        transform.SetPositionAndRotation(worldPosition, worldRotation);
+        currentHorizontalVelocity = Vector3.zero;
+        verticalVelocity = Vector3.zero;
+        peakFallSpeed = 0f;
+        surfaceSpeedMultiplier = 1f;
+        surfaceAccelerationMultiplier = 1f;
+        surfaceEffectTimer = 0f;
+        wasOnSpeedBoost = false;
+        isBoostGliding = false;
+        activeJumpPad = null;
+        jumpPadBounceMultiplier = 1f;
+        jumpPadCooldownTimer = 0f;
+        coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
+        verticalRotation = 0f;
+        waterExitGraceTimer = 0f;
+        waterCameraBlend = 0f;
+        smoothedStrafeRoll = 0f;
+        waterSwayApplied = false;
 
-    if (cameraHolder != null)
-    {
-        cameraHolder.localRotation = Quaternion.identity;
-    }
+        if (cameraHolder != null)
+        {
+            cameraHolder.localRotation = Quaternion.identity;
+        }
 
-    if (IsSpawned && IsOwner)
-    {
-        networkVerticalRotation.Value = 0f;
-        lastSyncedVerticalRotation = 0f;
-        networkHorizontalSpeed.Value = 0f;
-        lastSyncedHorizontalSpeed = 0f;
-        networkIsGrounded.Value = true;
-        networkIsMovingBackward.Value = false;
-    }
-    smoothedAnimationSpeed = 0f;
-    pendingJumpAnimation = false;
-    activeJumpAirborne = false;
-    ungroundedAnimationTimer = 0f;
-    ApplyAnimationState(0f, true, false, true, false);
+        if (IsSpawned && IsOwner)
+        {
+            networkVerticalRotation.Value = 0f;
+            lastSyncedVerticalRotation = 0f;
+            networkHorizontalSpeed.Value = 0f;
+            lastSyncedHorizontalSpeed = 0f;
+            networkIsGrounded.Value = true;
+            networkIsMovingBackward.Value = false;
+        }
+        smoothedAnimationSpeed = 0f;
+        pendingJumpAnimation = false;
+        activeJumpAirborne = false;
+        ungroundedAnimationTimer = 0f;
+        ApplyAnimationState(0f, true, false, true, false);
 
-    if (characterController != null)
-    {
-        characterController.enabled = wasEnabled;
-    }
+        if (characterController != null)
+        {
+            characterController.enabled = wasEnabled;
+        }
 
-    if (IsSpawned && IsOwner && playerNetworkTransform != null && playerNetworkTransform.CanCommitToTransform)
-    {
-        playerNetworkTransform.Teleport(worldPosition, worldRotation, transform.localScale);
+        if (IsSpawned && IsOwner && playerNetworkTransform != null && playerNetworkTransform.CanCommitToTransform)
+        {
+            playerNetworkTransform.Teleport(worldPosition, worldRotation, transform.localScale);
+        }
     }
-}
 
     public void NotifyReachedGoalZone()
     {
@@ -968,6 +976,8 @@ public class FirstPersonController : NetworkBehaviour
             isOnSlippery = false;
             activeJumpPad = null;
             jumpPadBounceMultiplier = 1f;
+            coyoteTimer = 0f;
+            jumpBufferTimer = 0f;
         }
 
         float waterSpeedFactor = swimming ? activeWaterProperty.swimSpeedMultiplier : 1f;
@@ -1065,6 +1075,25 @@ public class FirstPersonController : NetworkBehaviour
             return;
         }
 
+        if (Keyboard.current.spaceKey.wasPressedThisFrame)
+        {
+            jumpBufferTimer = jumpBufferTime;
+        }
+        else
+        {
+            jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer - dt);
+        }
+
+        bool isGroundStable = characterController.isGrounded && verticalVelocity.y <= 0.1f && jumpPadCooldownTimer <= 0f;
+        if (isGroundStable)
+        {
+            coyoteTimer = coyoteTime;
+        }
+        else
+        {
+            coyoteTimer = Mathf.Max(0f, coyoteTimer - dt);
+        }
+
         if (characterController.isGrounded)
         {
             if (airTime >= 0.15f)
@@ -1118,8 +1147,10 @@ public class FirstPersonController : NetworkBehaviour
             }
         }
 
-        if (!vaulted && Keyboard.current.spaceKey.wasPressedThisFrame && characterController.isGrounded)
+        if (!vaulted && jumpBufferTimer > 0f && (coyoteTimer > 0f || isGroundStable))
         {
+            jumpBufferTimer = 0f;
+            coyoteTimer = 0f;
             if (activeJumpPad != null &&
                 activeJumpPad.IsEffectActive &&
                 activeJumpPad.CurrentProperty.propertyType == ObjectPropertyType.JumpPad)
@@ -1138,11 +1169,11 @@ public class FirstPersonController : NetworkBehaviour
             if (wasOnSpeedBoost && currentHorizontalVelocity.sqrMagnitude > 1f)
             {
                 isBoostGliding = true;
-        if (speedBoostSfxCooldown <= 0f)
-        {
-            AudioManager.Play(SfxId.SpeedBoostTrigger);
-            speedBoostSfxCooldown = 0.45f;
-        }
+                if (speedBoostSfxCooldown <= 0f)
+                {
+                    AudioManager.Play(SfxId.SpeedBoostTrigger);
+                    speedBoostSfxCooldown = 0.45f;
+                }
             }
 
             wasOnSpeedBoost = false;
@@ -1165,6 +1196,8 @@ public class FirstPersonController : NetworkBehaviour
 
     private void BeginSwim()
     {
+        coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
         waterEntryTimer = 0f;
         float retention = activeWaterProperty.swimPlungeRetention;
 
@@ -1207,6 +1240,8 @@ public class FirstPersonController : NetworkBehaviour
         waterExitGraceTimer = waterExitGraceDuration;
         peakFallSpeed = 0f;
         isBoostGliding = false;
+        coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
         pendingJumpAnimation = true;
     }
 
@@ -1229,6 +1264,7 @@ public class FirstPersonController : NetworkBehaviour
         }
 
         isBoostGliding = true;
+        coyoteTimer = 0f;
         if (speedBoostSfxCooldown <= 0f)
         {
             AudioManager.Play(SfxId.SpeedBoostTrigger);
@@ -1442,6 +1478,19 @@ public class FirstPersonController : NetworkBehaviour
 
         float bounceVelocity = baseStrength * jumpPadBounceMultiplier;
 
+        if (jumpBufferTimer > 0f)
+        {
+            AudioManager.Play(SfxId.JumpPadBounce);
+            verticalVelocity.y = baseStrength;
+            peakFallSpeed = 0f;
+            jumpPadBounceMultiplier = bounceDamping;
+            jumpPadCooldownTimer = 0.15f;
+            jumpBufferTimer = 0f;
+            coyoteTimer = 0f;
+            pendingJumpAnimation = true;
+            return;
+        }
+
         if (bounceVelocity >= minBounceVelocity)
         {
             AudioManager.Play(SfxId.JumpPadBounce);
@@ -1449,6 +1498,7 @@ public class FirstPersonController : NetworkBehaviour
             peakFallSpeed = 0f;
             jumpPadBounceMultiplier *= bounceDamping;
             jumpPadCooldownTimer = 0.15f;
+            coyoteTimer = 0f;
             pendingJumpAnimation = true;
         }
     }

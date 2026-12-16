@@ -29,6 +29,7 @@ public class PropertyGun : NetworkBehaviour
     [SerializeField] private Transform coreBackPoint;
     [Tooltip("Absorb, Release ve Electric Tether enerji akislarinin baglandigi namlu ucu noktasi.")]
     [SerializeField] private Transform muzzlePoint;
+    [SerializeField] private Transform worldMuzzlePoint;
 
     [Header("Gun Settings")]
     [Tooltip("Silahin ozellik cekme/birakma menzili.")]
@@ -388,6 +389,8 @@ public class PropertyGun : NetworkBehaviour
 
     public override void OnDestroy()
     {
+        CleanupAllStreams();
+
         if (runtimeTetherMaterial != null)
         {
             Destroy(runtimeTetherMaterial);
@@ -509,6 +512,11 @@ public class PropertyGun : NetworkBehaviour
 
     private Vector3 ResolveTetherForward()
     {
+        if (!gameObject.activeInHierarchy && worldMuzzlePoint != null)
+        {
+            return worldMuzzlePoint.forward;
+        }
+
         if (tetherOriginPoint != null)
         {
             return tetherOriginPoint.forward;
@@ -855,6 +863,11 @@ public class PropertyGun : NetworkBehaviour
 
     private Vector3 GetMuzzleWorldPosition()
     {
+        if (!gameObject.activeInHierarchy && worldMuzzlePoint != null)
+        {
+            return worldMuzzlePoint.position;
+        }
+
         if (muzzlePoint != null)
         {
             return muzzlePoint.position;
@@ -868,14 +881,42 @@ public class PropertyGun : NetworkBehaviour
         return transform.position + transform.forward * 0.5f;
     }
 
+    private MonoBehaviour ResolveStreamCoroutineHost()
+    {
+        if (isActiveAndEnabled)
+        {
+            return this;
+        }
+
+        if (playerController == null)
+        {
+            playerController = GetComponentInParent<FirstPersonController>();
+        }
+
+        if (playerController != null && playerController.isActiveAndEnabled)
+        {
+            return playerController;
+        }
+
+        return null;
+    }
+
     private void SpawnAbsorbStream(Vector3 sourcePoint, Color color)
     {
-        StartCoroutine(AnimatePropertyStreamRoutine(sourcePoint, null, color, true));
+        MonoBehaviour host = ResolveStreamCoroutineHost();
+        if (host != null)
+        {
+            host.StartCoroutine(AnimatePropertyStreamRoutine(sourcePoint, null, color, true));
+        }
     }
 
     private void SpawnReleaseStream(Vector3 targetPoint, Color color)
     {
-        StartCoroutine(AnimatePropertyStreamRoutine(GetMuzzleWorldPosition(), targetPoint, color, false));
+        MonoBehaviour host = ResolveStreamCoroutineHost();
+        if (host != null)
+        {
+            host.StartCoroutine(AnimatePropertyStreamRoutine(GetMuzzleWorldPosition(), targetPoint, color, false));
+        }
     }
 
     private IEnumerator AnimatePropertyStreamRoutine(Vector3 fixedStartPoint, Vector3? fixedEndPoint, Color color, bool pullToMuzzle)

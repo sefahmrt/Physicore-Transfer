@@ -170,7 +170,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3368060197
+  GlobalObjectIdHash: 2627935723
   InScenePlacedSourceGlobalObjectIdHash: 2627935723
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -206,6 +206,8 @@ MonoBehaviour:
   groundLayer:
     serializedVersion: 2
     m_Bits: 1
+  coyoteTime: 0.2
+  jumpBufferTime: 0.12
   cameraHolder: {fileID: 3120312607206185489}
   mouseSensitivity: 0.15
   invertY: 0
@@ -888,6 +890,37 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &1427593003871419917
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3890331111541795361}
+  m_Layer: 0
+  m_Name: MuzzlePoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3890331111541795361
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1427593003871419917}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3299486167161828130}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1427626318691656269
 GameObject:
   m_ObjectHideFlags: 0
@@ -3218,6 +3251,7 @@ Transform:
   - {fileID: 4391555100774019803}
   - {fileID: 5283622521708603179}
   - {fileID: 4464065461645585352}
+  - {fileID: 3890331111541795361}
   m_Father: {fileID: 437695274708847438}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7396104733997623359
@@ -3526,6 +3560,7 @@ MonoBehaviour:
   coreFrontPoint: {fileID: 1751482723037265674}
   coreBackPoint: {fileID: 6598166131000602786}
   muzzlePoint: {fileID: 1169560447917321773}
+  worldMuzzlePoint: {fileID: 3890331111541795361}
   range: 6
   targetMask:
     serializedVersion: 2
@@ -3540,7 +3575,7 @@ MonoBehaviour:
   transitionShader: {fileID: 4800000, guid: 92d557db41e021f4a9cca7c779a8d8d0, type: 3}
   coreTransitionDuration: 0.3
   coreEdgeWidth: 0.05
-  coreEmissionStrength: 1
+  coreEmissionStrength: 10
   streamMaterial: {fileID: 2100000, guid: dfef674eccbc8e9478a6a4f0f2112887, type: 2}
   streamDuration: 0.28
   streamStartWidth: 0.09

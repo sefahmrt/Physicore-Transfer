@@ -454,8 +454,8 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkRigidbodyBaseExpanded: 0
   UseRigidBodyForMotion: 0
-  AutoUpdateKinematicState: 1
-  AutoSetKinematicOnDespawn: 1
+  AutoUpdateKinematicState: 0
+  AutoSetKinematicOnDespawn: 0
 --- !u!1 &7632696346486313713 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -5139419662071907355, guid: 61bcb9123ac2ffc4393a88fe9b1fe27f, type: 3}

@@ -33,6 +33,7 @@ public class PlayerInteraction : NetworkBehaviour
     private float pendingGrabExpireTime;
     private InteractableOutline currentOutline;
     private CharacterController playerCharacterController;
+    private readonly RaycastHit[] interactionHitBuffer = new RaycastHit[32];
 
     public Transform PlayerCameraTransform => playerCamera != null ? playerCamera.transform : transform;
     public Transform TetherOriginPoint => tetherOriginPoint;
@@ -159,9 +160,9 @@ public class PlayerInteraction : NetworkBehaviour
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
         LayerMask combinedMask = interactableMask | outlineMask;
 
-        if (Physics.Raycast(ray, out RaycastHit hit, interactionRange, combinedMask, QueryTriggerInteraction.Collide))
+        if (TryGetFirstValidHit(ray, out RaycastHit hit))
         {
-            if (IsOccludedBeforeHit(ray, hit))
+            if ((combinedMask.value & (1 << hit.collider.gameObject.layer)) == 0)
             {
                 ClearOutline();
                 UpdateTarget(null, Vector3.zero, false);
@@ -190,22 +191,49 @@ public class PlayerInteraction : NetworkBehaviour
         ClearOutline();
         UpdateTarget(null, Vector3.zero, false);
     }
-    private bool IsOccludedBeforeHit(Ray ray, RaycastHit targetHit)
+    private bool TryGetFirstValidHit(Ray ray, out RaycastHit firstHit)
     {
-        float checkDistance = targetHit.distance - 0.02f;
-        if (checkDistance <= 0.01f)
+        firstHit = default;
+        int hitCount = Physics.RaycastNonAlloc(ray, interactionHitBuffer, interactionRange, ~0, QueryTriggerInteraction.Collide);
+        int viewmodelLayer = LayerMask.NameToLayer("WeaponViewmodel");
+
+        for (int i = 1; i < hitCount; i++)
         {
-            return false;
+            RaycastHit key = interactionHitBuffer[i];
+            int j = i - 1;
+            while (j >= 0 && interactionHitBuffer[j].distance > key.distance)
+            {
+                interactionHitBuffer[j + 1] = interactionHitBuffer[j];
+                j--;
+            }
+            interactionHitBuffer[j + 1] = key;
         }
 
-        int blockerMask = ~(interactableMask | outlineMask);
-        if (Physics.Raycast(ray, out RaycastHit blockerHit, checkDistance, blockerMask, QueryTriggerInteraction.Ignore))
+        for (int i = 0; i < hitCount; i++)
         {
-            if (blockerHit.collider != playerCharacterController &&
-                blockerHit.collider.GetComponentInParent<FirstPersonController>() == null)
+            Collider hitCollider = interactionHitBuffer[i].collider;
+            if (hitCollider == null || hitCollider == playerCharacterController)
             {
-                return true;
+                continue;
             }
+
+            if (viewmodelLayer >= 0 && hitCollider.gameObject.layer == viewmodelLayer)
+            {
+                continue;
+            }
+
+            if (hitCollider.GetComponentInParent<FirstPersonController>() != null)
+            {
+                continue;
+            }
+
+            if (hitCollider.isTrigger && hitCollider.GetComponentInParent<IInteractable>() == null)
+            {
+                continue;
+            }
+
+            firstHit = interactionHitBuffer[i];
+            return true;
         }
 
         return false;
@@ -262,6 +290,11 @@ public class PlayerInteraction : NetworkBehaviour
         {
             if (currentTarget is GrabbableObject grabbable)
             {
+                if (GrabbableObject.IsSupportingPlayer(playerCharacterController, grabbable))
+                {
+                    return;
+                }
+
                 Ray ray = new Ray(PlayerCameraTransform.position, PlayerCameraTransform.forward);
                 Vector3 grabPoint = hasTargetHitPoint ? currentTargetHitPoint : grabbable.transform.position;
 
@@ -298,6 +331,15 @@ public class PlayerInteraction : NetworkBehaviour
 
     private void HandleHeldInput()
     {
+        if (GrabbableObject.IsSupportingPlayer(playerCharacterController, heldObject))
+        {
+            heldObject.RequestDrop();
+            heldObject = null;
+            SetLookLock(false);
+            UpdateTarget(null, Vector3.zero, false);
+            return;
+        }
+
         if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {
             heldObject.RequestDrop();

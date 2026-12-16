@@ -16,13 +16,13 @@ MonoBehaviour:
   displayName: Su
   propertyColor: {r: 0, g: 1, b: 0.9490196, a: 1}
   physicsMaterial: {fileID: 0}
-  effectStrength: 15
+  effectStrength: 5
   breakImpactVelocity: 6
   breakEffectPrefab: {fileID: 0}
-  waterBuoyancyForce: 18
+  waterBuoyancyForce: 5
   waterLinearDrag: 3.2
   waterAngularDrag: 3
-  waterSurfaceTension: 0.75
+  waterSurfaceTension: 0.25
   swimSpeedMultiplier: 0.62
   swimUpSpeed: 5
   swimPlungeRetention: 0.55
